@@ -17,6 +17,7 @@
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
 #define KB_SILENT 255u
+#include "punto.h"
 static volatile uint8_t kb_asleep;
 static uint32_t kb_prev;
 static uint8_t kb_note[27], kb_trk[27];  /* per key: the note it started and on which track */
@@ -897,7 +898,7 @@ static void countin_note(track_t *t,uint32_t note,uint32_t vel)
     if(i<8u){cin_note[tr][i]=note;cin_vel[tr][i]=vel;if(i==cin_n[tr])cin_n[tr]++;}
 }
 static int seq_counting(void) { return cin_left != 0; }
-static int click_wanted(void) { return settings_click == CLICK_ON || (settings_click == CLICK_REC && song.rec); }
+static int click_wanted(void) { return punto_click() || settings_click == CLICK_ON || (settings_click == CLICK_REC && song.rec); }
 /* Preview has its own bounded lifetime and never enters the recording or MIDI-out paths. */
 static volatile uint8_t audition_request;
 static uint8_t audition_track, audition_count, audition_notes[12], audition_vel[12];
@@ -1354,6 +1355,8 @@ static void seq_advance(uint32_t n)
     } while (n);
 }
 
+#include "punto.c"
+
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
@@ -1369,6 +1372,7 @@ static void events_block(uint32_t n)
         midi_clock.selected = (uint8_t)selected_clock;
         midi_beat_samples = 0;
     }
+    punto_block(n);
     if (transport_req == 1u)
         midi_clock_local_start(fm1_ms);               /* (a silent master: PLAY runs on the internal clock) */
     uint32_t clock_mode = midi_clock.mode;
