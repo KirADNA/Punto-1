@@ -3,6 +3,19 @@
  * Portions Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* MELODEE boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
+#if MELODEE_PUNTO
+#define BOOT_NAME "PUNTO-1"
+#define BOOT_LINE "Based on Melodee"
+#define UI_INPUT punto_ui_input
+#define UI_LEDS punto_ui_leds
+#define UI_DRAW punto_ui_draw
+#else
+#define BOOT_NAME "MELODEE"
+#define BOOT_LINE "Multi-engine synth"
+#define UI_INPUT ui_input
+#define UI_LEDS ui_leds
+#define UI_DRAW ui_draw
+#endif
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _dsp_start[], _dsp_end[], _dsp_load[], _dt_start[], _dt_end[], _dt_load[];
 extern uint32_t _audio_start[], _audio_end[], _audio_load[];
@@ -221,7 +234,7 @@ static void fm1_main(void)
     settings_init();                           /* a readable default palette before loading flash */
     lcd_init();                                /* maintenance must be visible before any boot writes */
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 70, 240, TY_HR, "MELODEE", T_THEME, 1);   /* (large type) */
+    draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);   /* (large type) */
     draw_text_box(0, 140, 240, TY_TX, "Starting up", T_MID, 1);
     draw_text_box(0, 176, 240, TY_LB, MELODEE_VERSION, T_MID, 1);   /* (#86: the version at power-on) */
     lcd_sync();
@@ -238,8 +251,8 @@ static void fm1_main(void)
     clock_boot();                             /* the voice budget at the clock found (never changed) */
     if (boot_work.state != 2u) {
         lcd_fill(0, 0, 240, 240, T_BG);
-        draw_text_box(0, 70, 240, TY_HR, "MELODEE", T_THEME, 1);
-        draw_text_box(0, 140, 240, TY_TX, "Multi-engine synth", T_MID, 1);
+        draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);
+        draw_text_box(0, 140, 240, TY_TX, BOOT_LINE, T_MID, 1);
         draw_text_box(0, 176, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
     }
     if (melodee_dbg.magic != DBG_MAGIC) {
@@ -285,7 +298,11 @@ static void fm1_main(void)
         settings_save();
     }
     glo_restore();                            /* CLK TUNE MIDI ROUT as last used, */
+#if MELODEE_PUNTO
+    song.ntrk = NPART;                        /* Melodee's saved projects are neither loaded nor touched */
+#else
     project_boot();                           /* then the BOOT project or the template (theirs win, not CLK) */
+#endif
     fm1_delay_ms(400);
     fm1_audio_unmute();                       /* the codec settled on silent I2S since audio_init: no cold-boot click */
     if (boot_work.state != 2u)
@@ -398,7 +415,7 @@ static void fm1_main(void)
         melodee_dbg.page = ui.page;
         melodee_dbg.home = ui.home;
         melodee_dbg.stage = 1;
-        ui_input();
+        UI_INPUT();
         glo_poll();                                     /* a kept GLO value changed: the settings, later */
 #if MELODEE_BLE
         ble_boot_poll();
@@ -407,11 +424,11 @@ static void fm1_main(void)
 #endif
         settings_poll();                              /* queued settings save: only while stopped */
         melodee_dbg.stage = 2;
-        ui_leds();
-        ui_draw();
+        UI_LEDS();
+        UI_DRAW();
         melodee_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
-            ui_input();
+            UI_INPUT();
 #if MELODEE_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
 #endif

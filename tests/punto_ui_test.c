@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PUNTO-1: buttons, knobs, lights and screen (firmware/src/punto_ui.c) on ui_test.c's stubs.
+ * With a directory as argument the screens are written there as PPM. */
+#define UI_TEST_NO_MAIN 1
+#include "ui_test.c"
+#include "../firmware/src/punto_ui.c"
+
+static const char *shots;
+static int pcheck(const char *what, int ok) { printf("punto ui: %-80s %s\n", what, ok ? "ok" : "FAIL"); return ok ? 0 : 1; }
+static void p_run(uint32_t ms)
+{
+    for (uint32_t s = 0; s < ms * (FS / 1000u); s += CTL) { int32_t o[2 * CTL]; mix_block(o, CTL); }
+    fm1_ms += ms;
+}
+static void p_frame(void) { punto_ui_input(); p_run(3); punto_ui_input(); punto_ui_leds(); punto_ui_draw(); }
+static void p_press(uint32_t b) { host_pressed |= 1u << panel.btn[b]; fm1_in.buttons |= 1u << panel.btn[b]; p_frame(); }
+static void let_go(void) { fm1_in.buttons = 0; p_frame(); }
+static void p_tap(uint32_t b) { p_press(b); let_go(); }
+static void p_turn(uint32_t role, int32_t n) { host_enc[panel.enc[role]] = n * panel.dir[role]; p_run(300); p_frame(); }
+static void p_play(uint32_t k, uint32_t on, uint32_t gap)
+{
+    fm1_in.notes = host_notes = 1u << k; p_run(on); fm1_in.notes = 0; p_run(gap); p_frame();
+}
+static uint32_t lit(void) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += host_screen[i] != 0; return n; }
+static int gray(void)
+{
+    for (uint32_t i = 0; i < 240u * 240u; i++) {
+        uint16_t c = swap16(host_screen[i]);
+        int32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+        if (r != b || g - 2 * r > 1 || g - 2 * r < 0) return 0;
+    }
+    return 1;
+}
+static void shot(const char *name)
+{
+    char p[300];
+    if (!shots) return;
+    snprintf(p, sizeof p, "%s/%s.ppm", shots, name);
+    FILE *f = fopen(p, "wb");
+    if (!f) return;
+    fprintf(f, "P6 240 240 255\n");
+    for (uint32_t i = 0; i < 240u * 240u; i++) {
+        uint16_t c = swap16(host_screen[i]);
+        uint8_t q[3] = {(uint8_t)((c >> 11) * 255 / 31), (uint8_t)(((c >> 5) & 63) * 255 / 63), (uint8_t)((c & 31) * 255 / 31)};
+        fwrite(q, 1, 3, f);
+    }
+    fclose(f);
+}
+int main(int argc, char **argv)
+{
+    int bad = 0;
+    shots = argc > 1 ? argv[1] : 0;
+    ui_power_on();
+    song.ntrk = NPART;
+    screen_clear();
+    p_frame(); shot("1_vuoto");
+    bad += pcheck("power-on: empty, something on the screen, grays only", punto.state == PT_EMPTY && lit() > 200 && gray());
+    p_turn(EN_K4, -5); p_turn(EN_K1, -4);
+    bad += pcheck("KNOB 4 is the tempo, KNOB 1 the loop's volume", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
+    song.g[G_BPM] = 120;
+    p_tap(B_REC); shot("2_pronto");
+    bad += pcheck("REC: armed", punto.state == PT_ARMED);
+    for (uint32_t k = 0; k < 4; k++) p_play(k * 2, 120, 124);
+    shot("3_registro");
+    bad += pcheck("a key starts the take", punto.state == PT_REC && gray());
+    for (uint32_t k = 0; k < 3; k++) p_play(k * 2, 120, 124);
+    p_press(B_REC);
+    bad += pcheck("REC closes on the press, not on the release", punto.state == PT_CLOSING || punto.state == PT_PLAY);
+    let_go(); p_run(600); p_frame(); shot("4_suona");
+    bad += pcheck("seven eighths played: a loop of 7/8", punto.state == PT_PLAY && trk[0].p[P_SLEN] == 7 && song.playing);
+    p_tap(B_REC); shot("5_aggiungo");
+    bad += pcheck("REC: adding notes", punto.state == PT_DUB);
+    p_tap(B_REC); p_tap(B_PLAY); p_frame(); shot("6_fermo");
+    bad += pcheck("REC, PLAY: stopped, the loop kept", punto.state == PT_PLAY && !song.playing && trk[0].p[P_SLEN] == 7);
+    p_tap(B_PLAY); p_run(200); p_frame();
+    host_sent = 0; p_run(250); p_frame();
+    printf("punto ui: pixels sent for a step of the running dot: %llu of 57600\n", (unsigned long long)host_sent);
+    bad += pcheck("a running dot redraws less than a tenth of the screen", host_sent < 5760u && host_sent > 0);
+    p_press(B_REC); p_run(1000); p_frame();
+    int kept = punto.state != PT_EMPTY;
+    p_run(600); p_frame(); let_go();
+    bad += pcheck("REC held 1.5 s clears the loop, 1 s does not", kept && punto.state == PT_EMPTY && !song.playing);
+    p_tap(B_OCTUP);
+    int up = *octave_control() == 1;
+    fm1_in.buttons = 1u << panel.btn[B_OCTDN]; p_press(B_OCTUP); let_go();
+    bad += pcheck("OCT+ the keys' octave, both: back to 0", up && *octave_control() == 0);
+    trk[0].p[P_SLEN] = 64; punto.state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("7_lungo");
+    bad += pcheck("the longest loop fits", gray());
+    return bad != 0;
+}

@@ -35,6 +35,9 @@
 #ifndef MELODEE_UART
 #define MELODEE_UART 1           /* TRS MIDI IN on UART1 / PH8 */
 #endif
+#ifndef MELODEE_PUNTO
+#define MELODEE_PUNTO 1          /* PUNTO-1's loops and screen (punto_ui.c) in place of Melodee's UI */
+#endif
 #ifndef MELODEE_BLE
 #define MELODEE_BLE 1           /* Optimist LE MIDI: one bidirectional peripheral or central link */
 #endif
@@ -137,4 +140,5 @@ static uint8_t res_ok;                  /* res.c: installed and this build's; el
 #if MELODEE_CDC
 #include "console.c"
 #endif
+#include "punto_ui.c"
 #include "main.c"

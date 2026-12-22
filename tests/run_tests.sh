@@ -428,6 +428,7 @@ if core && [ $TABLES = 1 ]; then
     t "CPU lab controls absent with benchmark only" cpu_lab_bench:audio_cpu_lab_test -O2 -DMELODEE_AUDIO_BENCH=1 $FW
     t "DX7 librarian: USB voice/bank receive, dump replies and malformed frame recovery" fm6_sysex_test $FW
     t "PUNTO-1: the free-length loop: closing at the eighth, early and late, overdubs, stop, clear" punto_test -O2 $FW
+    t "PUNTO-1: buttons, knobs and the provisional screen" punto_ui_test -O1 $FW
     t "SWING: track + global at most 100, sequencer step lengths, the SWG display" swing_test -O2 $FW
     t "GLO double-tap lock, SCL tap navigation, SCREEN OFF, LFO 2 SYNC / TRIG / POL" layer_screen_test \
         -O1 -DMELODEE_USB_AUDIO=1 $FW
