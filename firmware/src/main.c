@@ -5,8 +5,6 @@
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
 #if MELODEE_PUNTO
 #define BOOT_NAME "PUNTO-1"
-#define BOOT_LINE "v0.1"                /* PUNTO-1's own */
-#define BOOT_FOOT "Based on Melodee " MELODEE_VERSION
 #define CRASH_LINE "PUNTO-1 crash"
 #define UI_INPUT punto_ui_input
 #define UI_LEDS punto_ui_leds
@@ -238,9 +236,13 @@ static void fm1_main(void)
     settings_init();                           /* a readable default palette before loading flash */
     lcd_init();                                /* maintenance must be visible before any boot writes */
     lcd_fill(0, 0, 240, 240, T_BG);
+#if MELODEE_PUNTO
+    punto_name();
+#else
     draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);   /* (large type) */
     draw_text_box(0, 140, 240, TY_TX, "Starting up", T_MID, 1);
     draw_text_box(0, 176, 240, TY_LB, BOOT_FOOT, T_MID, 1);   /* (#86: the version at power-on) */
+#endif
     lcd_sync();
     dsp_tables_init();                        /* the RAM lookup tables (FM6), before anything renders */
     persist_boot();
@@ -255,9 +257,13 @@ static void fm1_main(void)
     clock_boot();                             /* the voice budget at the clock found (never changed) */
     if (boot_work.state != 2u) {
         lcd_fill(0, 0, 240, 240, T_BG);
+#if MELODEE_PUNTO
+        punto_name();
+#else
         draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);
         draw_text_box(0, 140, 240, TY_TX, BOOT_LINE, T_MID, 1);
         draw_text_box(0, 176, 240, TY_LB, BOOT_FOOT, T_MID, 1);
+#endif
     }
     if (melodee_dbg.magic != DBG_MAGIC) {
         memset(&melodee_dbg, 0, sizeof melodee_dbg);

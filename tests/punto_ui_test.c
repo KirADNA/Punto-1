@@ -23,16 +23,8 @@ static void p_play(uint32_t k, uint32_t on, uint32_t gap)
     fm1_in.notes = host_notes = 1u << k; p_run(on); fm1_in.notes = 0; p_run(gap); p_frame();
 }
 static uint32_t lit(void) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += host_screen[i] != 0; return n; }
-static int gray(void)
-{
-    for (uint32_t i = 0; i < 240u * 240u; i++) {
-        uint16_t c = swap16(host_screen[i]);
-        int32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
-        if (r != b || g - 2 * r > 1 || g - 2 * r < 0) return 0;
-    }
-    return 1;
-}
 static uint32_t colored(uint16_t want) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += swap16(host_screen[i]) == want; return n; }
+static int gray(void) { return !colored(0xF800); }       /* nothing red */
 static int red_blinks(uint16_t want)
 {
     uint32_t on = 0, off = 0;
@@ -74,6 +66,12 @@ int main(int argc, char **argv)
     ui_power_on();
     song.ntrk = NPART;
     screen_clear();
+    p_frame(); uint32_t wall = colored(pc.ink) + colored(pc.acc); shot("0a_accensione");
+    p_run(1100); p_frame(); shot("0b_accensione"); uint32_t half = colored(pc.ink) + colored(pc.acc);
+    p_run(1300); p_frame(); shot("0c_nome"); uint32_t name = colored(pc.ink) + colored(pc.acc);
+    int intro = wall > 50000 && half < wall * 3 / 4 && name < 6000 && name > 500 && pu.intro == 1; p_run(800); p_frame(); intro &= pu.intro == 2;
+    uint32_t w0 = colored(pc.ink); pu.intro = 0; p_frame(); p_tap(B_HOME); intro &= pu.intro == 2 && colored(pc.ink) == w0;
+    bad += pcheck("power-on: the dots open on the name, then the loops; a button goes there at once", intro);
     p_frame(); shot("1_vuoto");
     bad += pcheck("power-on: empty, something on the screen, grays only", punto.loop[0].state == PT_EMPTY && lit() > 200 && gray());
     p_turn(EN_K1, -4); p_turn(EN_K2, -2); p_turn(EN_K3, 1);
@@ -86,9 +84,9 @@ int main(int argc, char **argv)
     p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
     p_turn(EN_K2, -90); punto_key = 0; punto.lights = 1; glo &= !punto.swing;
     int names = 1;
-    for (uint32_t p = 0; p < 7u + H1_SYNTHS; p++) {
+    for (uint32_t p = 0; p < 8u + H1_SYNTHS; p++) {
         int32_t w = 0, n = 0;
-        for (uint32_t k = 0; k < 4u; k++) { const char *l = p < 7u ? PU_LABEL[p][k] : H1_KNOB[p - 7u][k].label; w += text_w(TY_LB, l); n += *l != 0; }
+        for (uint32_t k = 0; k < 4u; k++) { const char *l = p < 8u ? PU_LABEL[p][k] : H1_KNOB[p - 8u][k].label; w += text_w(TY_LB, l); n += *l != 0; }
         if (n && 228 - w < (n - 1) * 7) { names = 0; printf("  page %u: %d px of names\n", p, w); }
     }
     bad += pcheck("the knobs' names: room between them on every page", names);
@@ -157,9 +155,9 @@ int main(int argc, char **argv)
     p_turn(EN_SELECT, 1); p_tap(B_SEQ); p_turn(EN_K2, 3); p_turn(EN_K3, 1); shot("d_klek_seq");
     bad += pcheck(".. the last one; SEQ's knobs do nothing on him", song.sel == KLEK && punto.loop[0].len == 7 && punto.loop[1].len == 5);
     p_press(B_REC); shot("e_klek_rec");
-    int yellow = colored(0xFFE0) > 80;
+    char says[24]; int yellow = pu.deny && !strcmp(punto_ui_says(says), "NO REC");
     let_go(); p_run(800); p_frame();
-    bad += pcheck("REC on Klek: yellow, briefly, and nothing recorded", yellow && gray() && punto_busy() == NLOOP && punto.lcm == 70);
+    bad += pcheck("REC on Klek: NO REC, briefly, and nothing recorded", yellow && gray() && punto_busy() == NLOOP && punto.lcm == 70);
     p_press(B_REC); p_run(1600); p_frame(); let_go();
     bad += pcheck(".. held: no loop cleared", punto.lcm == 70);
     p_tap(B_PLAY); p_run(5); int stopped = !song.playing; p_tap(B_PLAY); p_run(5);
@@ -317,10 +315,10 @@ int main(int argc, char **argv)
             uint32_t n = full_dots(), unit, due = (punto_ui_dots(&unit), 1u + punto.at / unit);
             if (punto.at < was_at) was = 0;
             was_at = punto.at;
-            if (at_px(2, 66) == PU_INK) { seen = 1; line &= punto.at <= 4u; continue; }
+            if (at_px(200, 82) == PU_ACC) { seen = 1; line &= punto.at <= 4u; continue; }
             line &= n + 1u >= due && n <= due && n >= was; was = n;
         }
-        bad += pcheck("the Punto's line: dots fill one by one, then the white band", line && seen);
+        bad += pcheck("the Punto's line: dots fill one by one, then the band", line && seen);
         uint32_t m = punto.lcm, unit; int fill = 1;
         for (uint32_t i = 12; i < 30000; i++) {
             punto.lcm = i; uint32_t d = punto_ui_dots(&unit);
@@ -366,5 +364,20 @@ int main(int argc, char **argv)
     }
     p_turn(EN_SELECT, 3); shot("p_klek"); p_turn(EN_SELECT, -2); song.g[G_BPM] = 80; punto.hand = 2; p_tap(B_SEQ); shot("q_a_mano_lungo"); song.sel = 2; punto.loop[2].len = 13; p_frame(); shot("r_lontano"); song.g[G_BPM] = 120;
     bad += pcheck("the first loop's bars; then a padlock, the others' follow", follow);
+    /* the themes, on GLO's second page; the credits on its third */
+    punto.req = PTQ_CLEAR_ALL; p_run(10); song.sel = 0; punto.loop[0].len = 7; punto.loop[0].div = 1; p_tap(B_HOME); p_tap(B_REC); p_run(6000); p_frame();
+    p_tap(B_GLO); p_tap(B_GLO); int look = punto_ui_page() == PU_LOOK;
+    for (uint32_t t = 0; t < PUNTO_THEMES; t++) {
+        char n[24]; punto.theme = (uint8_t)t; p_frame(); p_run(1200); p_frame(); snprintf(n, sizeof n, "s%u_tema", t); shot(n);
+        int32_t b = (int32_t)ux_luma(pc.bg), c[4] = {(int32_t)ux_luma(pc.ink), (int32_t)ux_luma(pc.acc), (int32_t)ux_luma(pc.mid), (int32_t)ux_luma(pc.off)};
+        look &= at_px(0, 239) == PU_THEME[t].bg && colored(PU_THEME[t].acc) > 100 && colored(PU_THEME[t].ink) > 100;
+        for (uint32_t q = 0; q < 4; q++) look &= (c[q] > b ? c[q] - b : b - c[q]) > (q < 2u ? 90 : q == 2u ? 60 : 30);
+    }
+    punto.theme = 0; p_frame(); p_turn(EN_K1, 1); look &= punto.theme == 1 && at_px(0, 239) == PU_THEME[1].bg; p_turn(EN_K1, 20); look &= punto.theme == PUNTO_THEMES - 1u; p_turn(EN_K1, -20); look &= !punto.theme;
+    bad += pcheck("GLO again: KNOB 1 the theme, all of the screen in it, all to be read", look);
+    p_tap(B_GLO); shot("t0_crediti"); int cred = punto_ui_page() == PU_CRED && pu.cred_max > 1000; p_turn(EN_K1, 3); shot("t1_crediti"); cred &= pu.cred == 78;
+    p_turn(EN_K1, 500); shot("t2_crediti"); cred &= pu.cred == pu.cred_max && punto_key == 0 && !punto.theme;
+    p_tap(B_HOME); cred &= punto_ui_page() == PU_HOME && at_px(2, 239) == PU_BG && colored(PU_ACC) > 100; p_tap(B_GLO); cred &= punto_ui_page() == PU_GLO;
+    bad += pcheck(".. again: the credits, all the way down, and back", cred);
     return bad != 0;
 }

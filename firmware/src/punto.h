@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: the loops' state (punto.c), needed early by seq.c. */
 #ifndef PUNTO_H
+#define PUNTO_THEMES 6u
+#define PUNTO_TOYS 4u
 #define PUNTO_H
 #define NLOOP 3u                         /* loop k is track k */
 #define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
@@ -31,6 +33,7 @@ static struct {
     uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
     volatile uint8_t swing;              /* 0..100: every other sixteenth later, 100 by two fifths of one (punto_swing) */
     volatile uint8_t lights;             /* how much the keys and buttons glow, 0..2 */
+    uint8_t theme, toy;                  /* the screen's colours, SEQ's toy (punto_draw.c) */
     uint32_t swung;                      /* what punto_swing has left over */
     volatile uint8_t klekiness;          /* 0..100 */
     uint8_t struck;                      /* a drum was struck by hand (drums are never held) */

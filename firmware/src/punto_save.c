@@ -5,8 +5,8 @@
  * that is cut short leaves the one before. What Melodee's record has no place for goes where it keeps something PUNTO-1
  * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
 #define PV_NAME "PUNTO-1"
-#define PV_VERSION 6u
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 7u + NLOOP * 4u)
+#define PV_VERSION 7u
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 4u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
 {
@@ -52,6 +52,8 @@ static uint32_t punto_save(void)
     punto_save_put(&i, punto.swing);
     punto_save_put(&i, (uint32_t)(punto_key + 12));
     punto_save_put(&i, punto.lights);
+    punto_save_put(&i, punto.theme);
+    punto_save_put(&i, punto.toy);
     for (k = 0; k < NLOOP; k++) {
         const ploop_t *l = &punto.loop[k];
         punto_save_put(&i, l->state >= PT_PLAY);
@@ -88,6 +90,8 @@ static int punto_load(void)
     punto.swing = (uint8_t)punto_save_get(&i, 100);
     punto_key = (int8_t)((int32_t)punto_save_get(&i, 24) - 12);
     punto.lights = (uint8_t)punto_save_get(&i, 2);
+    punto.theme = (uint8_t)punto_save_get(&i, PUNTO_THEMES - 1u);
+    punto.toy = (uint8_t)punto_save_get(&i, PUNTO_TOYS - 1u);
     punto.drift = punto.rounds = 0;
     memset(punto_drift, 0, sizeof punto_drift);
     for (k = 0; k < NLOOP; k++) {
