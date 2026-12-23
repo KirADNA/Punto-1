@@ -359,6 +359,41 @@ static int test_klek(void)
     trk[KLEK].p[P_LEVEL] = 100;
     return bad;
 }
+/* his groups in sixteenths, as text */
+static int groups(uint32_t n, uint32_t div, uint32_t turn, const char *want)
+{
+    uint8_t g[KG_MAX]; char b[400] = "", *p = b;
+    uint32_t m = klek_groups(n, div, turn, g);
+    for (uint32_t i = 0; i < m; i++) p += sprintf(p, "%s%u", i ? "+" : "", g[i]);
+    if (strcmp(b, want)) printf("  %u of %u, turn %u: got %s, want %s\n", n, div, turn, b, want);
+    return !strcmp(b, want);
+}
+static int test_storto(void)
+{
+    int bad = 0, whole = 1, moves = 1;
+    bad += check("STORTO: 7/8 is 2+2+3, 3+2+2, 2+3+2 and round", groups(7, 1, 0, "4+4+6") && groups(7, 1, 1, "6+4+4") && groups(7, 1, 2, "4+6+4") && groups(7, 1, 3, "4+4+6"));
+    bad += check(".. alike ones are made uneven: 8/8, 4/4, 6/8, 3/4, 16/16", groups(8, 1, 1, "6+6+4") && groups(8, 1, 2, "4+6+6") && groups(4, 0, 1, "6+6+4") &&
+                 groups(6, 1, 1, "8+4") && groups(3, 0, 1, "8+4") && groups(16, 2, 1, "3+3+3+3+4") && groups(16, 2, 2, "4+3+3+3+3"));
+    for (uint32_t div = 0; div < 3; div++) for (uint32_t n = 1; n <= NSTEP; n++) for (uint32_t turn = 0; turn < 260; turn++) {
+        uint8_t g[KG_MAX], h[KG_MAX]; uint32_t m = klek_groups(n, div, turn, g), k = klek_groups(n, div, turn + 1u, h), sum = 0;
+        for (uint32_t i = 0; i < m; i++) { sum += g[i]; whole &= g[i] > 0; }
+        whole &= m && m <= KG_MAX && sum == n * (4u >> div);
+        if (turn && n * (4u >> div) > (div == 2 ? 2u : 4u)) moves &= m == k && memcmp(g, h, m) != 0;
+    }
+    bad += check(".. any length: the same length, and other accents at every turn", whole && moves);
+    drum_setup(); punto.klekiness = 50;
+    riff(120, 7, 1, 0, 1); punto.storto = 1; int waits = !punto.turn;
+    bad += check("on: from the next Punto, then a turn at each", waits && drums_are("k-h-h-k-h-s-h-" "k-h-k-h-h-s-h-" "k-h-k-h-s-h-h-") && notes_kept() == 1 && punto.lcm == 14);
+    until(now8 + 3); punto.storto = 0; waits = punto.turn != 0;
+    bad += check("off: straight again from the next Punto", waits && drums_are("k-h-k-h-s-h-h-") && !punto.turn);
+    punto.storto = 1; loop_rec(1, 5, 1); while (punto.loop[1].state != PT_PLAY) block();
+    bad += check("two loops: he turns at the Punto, not at each round", drums_are("X-") && punto.lcm == 70);
+    uint32_t t = punto.turn; int still = 1; while (punto.at < 69) { block(); still &= punto.turn == t; }
+    while (punto.at) block();
+    bad += check(".. and the loops stay together", still && punto.turn == t + 1u && together());
+    punto.storto = 0; song.sel = 0; request(PTQ_CLEAR_ALL); block();
+    return bad;
+}
 static uint32_t heard_of(uint32_t lo, uint32_t hi) { uint32_t n = 0; for (uint32_t h = 0; h < heard_n; h++) n += heard_note[h] >= lo && heard_note[h] <= hi; return n; }
 static int test_taglio(void)
 {
@@ -479,7 +514,7 @@ static int test_klekiness(void)
 }
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_klek() + test_taglio() + test_hand() + test_klekiness();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

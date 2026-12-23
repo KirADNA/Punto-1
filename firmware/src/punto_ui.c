@@ -8,6 +8,7 @@
  *   PLAY    start / stop, all the loops          OCT- OCT+  the keys' octave, both: back to 0
  *   ARP     held: the Taglio, only the first loop sounds; let go: the others come back one at a time
  *   SEL     held: what the selected loop plays, by hand or by itself, begins a quarter tone higher; never Klek
+ *   LFO     Storto on, off: from the next Punto Klek's groups move, at each Punto (klek_groups)
  *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
  *   SEQ     KNOB 2 the selected loop's beats, 1..64 (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
@@ -183,6 +184,11 @@ static PU_APART void punto_ui_input(void)
         pu.say = SAY[punto_save()];
         pu.say_ms = fm1_ms;
     }
+    if ((pressed >> panel.btn[B_LFO]) & 1u) {
+        punto.storto ^= 1u;
+        pu.say = punto.storto ? "STORTO" : "DRITTO";
+        pu.say_ms = fm1_ms;
+    }
     if (fm1_ms - pu.say_ms >= PU_SAY_MS) pu.say = 0;
     both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
     if (pressed & both) {
@@ -196,7 +202,7 @@ static PU_APART void punto_ui_input(void)
 static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song.sel].state : PT_PLAY; }
 static PU_APART void punto_ui_leds(void)
 {
-    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE};
+    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE, B_LFO};
     static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_EDIT, B_FX};
     static uint8_t ready;
     uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -207,6 +213,7 @@ static PU_APART void punto_ui_leds(void)
     led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || (pu.deny && (fm1_ms / 100u) & 1u) || ((st == PT_COUNT || st == PT_WAIT) && blink));
     led_put(nl, panel.btn[B_ARP], punto_held() || (punto.cut && blink));
     led_put(nl, panel.btn[B_SCL], punto_sel(song.sel));
+    led_put(nl, panel.btn[B_LFO], song.playing && punto.storto != (punto.turn != 0) ? (int)blink : punto.storto);   /* (blinks up to the Punto) */
     led_put(nl, panel.btn[B_SAVE], pu.save_down != 0);
     led_put(nl, panel.btn[LED[punto_ui_page()]], 1);
     led_put(nl, panel.btn[B_PLAY], song.playing != 0);
@@ -241,7 +248,8 @@ static uint32_t punto_ui_left(void)              /* quarters to the Punto, begun
  * Klek's (K) is the first loop's, with his groups */
 static void punto_ui_track(uint32_t k)
 {
-    uint32_t f = k == KLEK ? punto_first() : k, i, g = 0, sel = k == song.sel;
+    uint32_t f = k == KLEK ? punto_first() : k, i, sel = k == song.sel;
+    uint8_t group[KG_MAX];
     int on = f < NLOOP && punto.loop[f].state >= PT_REC, cut = ((punto.cut | punto.hand) >> k) & 1u;
     uint16_t ink = sel ? PU_INK : PU_MID;
     char b[12];
@@ -256,9 +264,12 @@ static void punto_ui_track(uint32_t k)
     if (on) {
         uint32_t n = (uint32_t)trk[f].p[P_SLEN], at = trk[f].seq_idx;
         if (n > 24u) cv_rect(92, 11, 138, 2, PU_LOW);           /* (too many for dots) */
-        else for (i = 0; i < n; i++) {
-            cv_disc(92 + (int32_t)(i * 138u / n), 12, k == KLEK && i == g ? 9 : 5, PU_MID, 0);
-            if (i == g) g += klek_group(n, n - i, (uint32_t)trk[f].p[P_SDIV]);
+        else {
+            for (i = 0; i < n; i++) cv_disc(92 + (int32_t)(i * 138u / n), 12, 5, PU_MID, 0);
+            if (k == KLEK) {
+                uint32_t m = klek_groups(n, (uint32_t)trk[f].p[P_SDIV], punto.turn, group), at16 = 0;
+                for (i = 0; i < m; at16 += group[i++]) cv_disc(92 + (int32_t)(at16 * 138u / punto_ticks(&trk[f])), 12, 9, PU_MID, 0);
+            }
         }
         if (song.playing && at < n) cv_disc(92 + (int32_t)(at * 138u / n), 12, 13, ink, cut);   /* (cut: a ring) */
     }
@@ -266,17 +277,18 @@ static void punto_ui_track(uint32_t k)
 }
 static void punto_ui_groups(char *b)             /* Klek's count of the first loop, "2+2+3", if it is short */
 {
-    uint32_t f = punto_first(), n, i, g, m = 0;
+    uint32_t f = punto_first(), i, m, unit;
+    uint8_t g[KG_MAX];
     char *p = b;
     str_cpy(b, "KLEK", 5);
     if (f == NLOOP) return;
-    n = (uint32_t)trk[f].p[P_SLEN];
-    for (i = 0; i < n; i += klek_group(n, n - i, (uint32_t)trk[f].p[P_SDIV])) m++;
-    if (m > 4u) return;
-    for (i = 0; i < n; i += g) {
-        g = klek_group(n, n - i, (uint32_t)trk[f].p[P_SDIV]);
+    m = klek_groups((uint32_t)trk[f].p[P_SLEN], (uint32_t)trk[f].p[P_SDIV], punto.turn, g);
+    if (m > 5u) return;
+    unit = 4u >> trk[f].p[P_SDIV];
+    for (i = 0; i < m; i++) if (g[i] % unit) unit = 2;               /* (quarters, turned: in eighths) */
+    for (i = 0; i < m; i++) {
         if (i) *p++ = '+';
-        *p++ = (char)('0' + g);
+        *p++ = (char)('0' + g[i] / unit);
     }
     *p = 0;
 }

@@ -25,12 +25,42 @@ enum { KK_KICK = 36, KK_SNARE = 38, KK_TOM = 45, KK_HAT = 42, KK_OPEN = 46, KK_C
 static uint8_t klek_on[4], klek_n, klek_fill;    /* struck at the last sixteenth; filling up to the round's end */
 static uint32_t klek_rng = 0x2545F491u;          /* (his own: the engines' sequence is not disturbed) */
 
-/* the size of the next group: n beats in all, left still to group, div as ploop_t */
-static uint32_t klek_group(uint32_t n, uint32_t left, uint32_t div)
+/* His groups of the first loop, n beats of div as ploop_t, from its start: their sizes in sixteenths -> g, how many.
+ * STORTO (turn > 0) moves the accents, the length stays: each turn the last group comes to the front, 2+2+3, 3+2+2,
+ * 2+3+2. Groups all alike would not notice: they are first made uneven, 2+2+2+2 is 3+3+2 (a loop of quarters in eighths) */
+#define KG_MAX 128u
+static uint32_t klek_groups(uint32_t n, uint32_t div, uint32_t turn, uint8_t g[KG_MAX])
 {
-    if (!div || left < 2u) return 1;             /* quarters: each its own */
-    if (div == 1u) return left == 3u || n == 6u || n == 12u ? 3u : 2u;
-    return left <= 4u ? left : left <= 6u ? 3u : 4u;
+    uint32_t m = 0, left, i, even = 1, unit = div == 2u ? 1u : 2u, beat = 4u >> div;
+    for (left = n; left; left -= i) {
+        if (!div || left < 2u) i = 1;            /* quarters: each its own */
+        else if (div == 1u) i = left == 3u || n == 6u || n == 12u ? 3u : 2u;
+        else i = left <= 4u ? left : left <= 6u ? 3u : 4u;
+        g[m++] = (uint8_t)(i * beat);
+        even &= g[m - 1u] == g[0];
+    }
+    if (!turn) return m;
+    if (even) {
+        uint32_t threes, u = n * beat / unit, big = g[0] / unit;      /* in eighths, or a sixteenths' loop's own */
+        if (u < 3u) return m;
+        m = 0;
+        if (u == 3u) { g[m++] = 2; g[m++] = 1; }
+        else if (u == 4u) { g[m++] = 3; g[m++] = 1; }
+        else if (u == 6u) { g[m++] = 4; g[m++] = 2; }
+        else {
+            threes = big == 4u && u >= 16u ? 4u : 2u;                 /* 4+4+4+4: 3+3+3+3+4 */
+            for (i = 0; i < threes; i++) g[m++] = 3;
+            for (left = u - 3u * threes; left; left -= i) { i = threes == 4u ? 4u : left == 3u ? 3u : 2u; g[m++] = (uint8_t)i; }
+        }
+        for (i = 0; i < m; i++) g[i] = (uint8_t)(g[i] * unit);
+        turn--;                                  /* (uneven as it is) */
+    }
+    for (turn %= m; turn; turn--) {
+        uint8_t last = g[m - 1u];
+        for (i = m - 1u; i; i--) g[i] = g[i - 1u];
+        g[0] = last;
+    }
+    return m;
 }
 static int klek_may(int32_t percent)
 {
@@ -58,20 +88,21 @@ static void klek_let_go(void)
 }
 static void klek_tick(void)                      /* punto.at has just begun */
 {
-    uint32_t f = punto_first(), n, div, beat, at, b, j, m, g, in = 0, left, more, roll;
+    uint32_t f = punto_first(), n, div, beat, at, b, j, m, in = 0, left, more, roll;
+    uint8_t g[KG_MAX];
     int32_t kk = punto.klekiness;
     klek_let_go();
+    if (!punto.at) punto.turn = punto.storto ? (uint8_t)(punto.turn % 252u + 1u) : 0;   /* (at the Punto only) */
     if (f == NLOOP || !punto.klek || ((punto.cut | punto.hand) >> KLEK) & 1u) return;
     n = (uint32_t)trk[f].p[P_SLEN]; div = (uint32_t)trk[f].p[P_SDIV];
     beat = 4u >> div;                            /* a beat in sixteenths */
     at = punto.at % (n * beat);
     more = punto.lcm > n * beat;                 /* the Punto is not just this loop's start */
     left = punto.lcm - punto.at;
-    for (b = m = 0; b < n; m++) b += klek_group(n, n - b, div);
-    for (b = j = 0; b < n; b += g, j++) {        /* the group this beat is in */
-        g = klek_group(n, n - b, div);
-        in = at - b * beat;
-        if (in < g * beat) break;
+    m = klek_groups(n, div, punto.turn, g);
+    for (b = j = 0; j < m; b += g[j++]) {        /* the group this sixteenth is in */
+        in = at - b;
+        if (in < g[j]) break;
     }
     if (more && !punto.at) {                     /* the Punto */
         klek_hit(KK_KICK, 127);

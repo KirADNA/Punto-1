@@ -131,6 +131,10 @@ int main(int argc, char **argv)
     bad += pcheck(".. held: no loop cleared", punto.lcm == 70);
     p_tap(B_PLAY); p_run(5); int stopped = !song.playing; p_tap(B_PLAY); p_run(5);
     bad += pcheck(".. PLAY works as ever", stopped && song.playing);
+    p_tap(B_LFO); shot("ea_storto"); int bent = punto.storto && pu.say && !strcmp(pu.say, "STORTO");
+    punto.turn = 1; p_run(1600); p_frame(); shot("eb_storto_gruppi"); char gr[24]; punto_ui_groups(gr); bent &= !strcmp(gr, "3+2+2");
+    punto.turn = 0; p_tap(B_LFO); bent &= !punto.storto; p_run(1600); p_frame();
+    bad += pcheck("LFO: Storto on and off, Klek's groups on the screen", bent);
     p_turn(EN_ALGO, 5); shot("f_klekiness");
     int kk = punto.klekiness;
     p_turn(EN_ALGO, -100); int none = punto.klekiness; p_turn(EN_ALGO, 100);

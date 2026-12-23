@@ -49,6 +49,7 @@ static void punto_tick(uint32_t n)
     if (!song.playing) return;
     if (punto.starting) {                        /* (the sequencer's first advance only fires step 0) */
         punto.starting = 0;
+        if (!punto.at) punto.turn = 0;
         klek_tick();
         return;
     }
