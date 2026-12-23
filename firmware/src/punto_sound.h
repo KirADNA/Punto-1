@@ -33,6 +33,11 @@ static struct {
 } pvox __attribute__((section(".pool")));
 /* quarter tones above its key at which a track last began each note (SEL; a recorded note keeps its own) */
 static uint8_t punto_quarter[NPART][128] __attribute__((section(".pool")));
+/* Mantra off (punto_mantra.c): what recorded note i plays instead of itself; 0: itself */
+#define PD_ON 0x8000u
+#define PD_SILENT 0xC000u
+#define PD_QUARTER 0x80u                         /* .. a quarter tone up; the low seven bits: the note */
+static uint16_t punto_drift[RECORD_MAX] __attribute__((section(".pool")));
 /* voice.c: voice i of part p starts from silence; its gain over this block's end */
 static inline void punto_trim_from(uint32_t p, uint32_t i) { if (p < NPART) pvox.trim[p][i] = psnd.trim[p]; }
 static inline void punto_rise_from(uint32_t p, uint32_t i) { if (p < NPART) pvox.rise[p][i] = 0; }

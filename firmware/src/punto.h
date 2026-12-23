@@ -23,6 +23,8 @@ static struct {
     uint8_t grace;                       /* sixteenths in which a key does not silence its loop */
     uint32_t keys[NLOOP + 1u][4];        /* the keys down at the last block */
     volatile uint8_t storto, turn;       /* STORTO is on; how far his groups have moved, 0: as they are (klek_groups) */
+    volatile uint8_t free, drift;        /* MANTRA is off; bit a loop: it is not as recorded now (punto_mantra.c) */
+    uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
     volatile uint8_t klekiness;          /* 0..100 */
     uint8_t struck;                      /* a drum was struck by hand (drums are never held) */
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */

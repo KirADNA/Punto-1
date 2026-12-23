@@ -1334,12 +1334,18 @@ static int rec_note_start(track_t *t)
 
 static void punto_tick(uint32_t n);                /* punto.c */
 static void punto_return(uint32_t n);
+#if MELODEE_PUNTO
+static void punto_mantra(uint32_t n);
+#endif
 static void seq_advance_part(uint32_t n)
 {
     uint32_t i, beat = seq_beat_samples(), nt = trk_n();
     if (nt < NPART) nt = NPART;                       /* unused MIDI slots have no clock state to maintain */
     chain_tick(n);
     punto_return(n);
+#if MELODEE_PUNTO
+    punto_mantra(n);
+#endif
     for (i = 0; i < nt; i++)
         seq_tick(&trk[i], n);
     chain_fx_tick();

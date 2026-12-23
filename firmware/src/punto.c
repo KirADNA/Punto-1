@@ -43,6 +43,9 @@ static void punto_lcm(void)                      /* the loops recorded, or being
     if (m) punto.at %= m;
 }
 #include "punto_klek.c"
+#if MELODEE_PUNTO
+#include "punto_mantra.c"
+#endif
 /* seq_advance_part, after its beats: n more clock units have passed */
 static void punto_tick(uint32_t n)
 {

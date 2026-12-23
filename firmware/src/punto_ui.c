@@ -8,6 +8,7 @@
  *   PLAY    start / stop, all the loops          OCT- OCT+  the keys' octave, both: back to 0
  *   ARP     held: the Taglio, only the first loop sounds; let go: the others come back one at a time
  *   SEL     held: what the selected loop plays, by hand or by itself, begins a quarter tone higher; never Klek
+ *   ENV     Mantra on, off: off, the loops drift from what was recorded and are back at the Punto (punto_mantra.c)
  *   LFO     Storto on, off: from the next Punto Klek's groups move, at each Punto (klek_groups)
  *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
@@ -184,6 +185,11 @@ static PU_APART void punto_ui_input(void)
         pu.say = SAY[punto_save()];
         pu.say_ms = fm1_ms;
     }
+    if ((pressed >> panel.btn[B_ENV]) & 1u) {
+        punto.free ^= 1u;
+        pu.say = punto.free ? "SENZA MANTRA" : "MANTRA";
+        pu.say_ms = fm1_ms;
+    }
     if ((pressed >> panel.btn[B_LFO]) & 1u) {
         punto.storto ^= 1u;
         pu.say = punto.storto ? "STORTO" : "DRITTO";
@@ -202,7 +208,7 @@ static PU_APART void punto_ui_input(void)
 static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song.sel].state : PT_PLAY; }
 static PU_APART void punto_ui_leds(void)
 {
-    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE, B_LFO};
+    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE, B_LFO, B_ENV};
     static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_EDIT, B_FX};
     static uint8_t ready;
     uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -213,6 +219,7 @@ static PU_APART void punto_ui_leds(void)
     led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || (pu.deny && (fm1_ms / 100u) & 1u) || ((st == PT_COUNT || st == PT_WAIT) && blink));
     led_put(nl, panel.btn[B_ARP], punto_held() || (punto.cut && blink));
     led_put(nl, panel.btn[B_SCL], punto_sel(song.sel));
+    led_put(nl, panel.btn[B_ENV], !punto.free && song.playing && punto.drift ? (int)blink : !punto.free);   /* (blinks until all are as recorded) */
     led_put(nl, panel.btn[B_LFO], song.playing && punto.storto != (punto.turn != 0) ? (int)blink : punto.storto);   /* (blinks up to the Punto) */
     led_put(nl, panel.btn[B_SAVE], pu.save_down != 0);
     led_put(nl, panel.btn[LED[punto_ui_page()]], 1);

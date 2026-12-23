@@ -703,6 +703,7 @@ static int recording_note(track_t *t, uint32_t note, uint32_t vel, uint32_t step
     recorded_note_t *r = &recording[free];
     *r = (recorded_note_t){.on=(uint16_t)on, .duration=1, .note7=(uint8_t)note, .vel=(uint8_t)vel};
 #if MELODEE_PUNTO
+    punto_drift[free] = 0;
     if (trk_index(t) < NLOOP) r->pitch = punto_quarter[trk_index(t)][note & 127u] != 0;    /* (SEL: a quarter tone up) */
 #endif
     recorded_set_owner(r, owner); recorded_set_step(r, actual, step != actual, step == 0u && actual);
@@ -725,6 +726,9 @@ static void recording_remove(track_t *t, uint32_t i)
     memset(&recording[i], 0, sizeof recording[i]);
     memset(&recording_run[i], 0, sizeof recording_run[i]);
     recording_flags[i] = 0;
+#if MELODEE_PUNTO
+    punto_drift[i] = 0;
+#endif
     recording_schedule[trk_index(t)].period = 0;
     recording_generation++;
 }
@@ -841,27 +845,37 @@ static void recording_fire(track_t *t, uint32_t i, uint32_t period, uint32_t lat
     if ((recording_flags[i] & 1u) || (((seq_hush | punto.cut | punto.hand) >> trk_index(t)) & 1u)) return;   /* (an edit waiting: seq.c) */
     uint32_t chance = step_chance(&t->step[recording_view(t, r)]);
     if (chance < 100u && rng() % 100u >= chance) return;
-    uint32_t gate = recording_gate(r, period);
+    uint32_t gate = recording_gate(r, period), note = recorded_note(r);
+#if MELODEE_PUNTO
+    int quarter = r->pitch > 0;
+    if (punto_drift[i]) {                        /* (Mantra off: not as recorded) */
+        if (punto_drift[i] == PD_SILENT) { recording_end(t, i); return; }
+        note = punto_drift[i] & 127u;
+        quarter = (punto_drift[i] & PD_QUARTER) != 0;
+    }
+    if (recording_sounding(i) && (recording_message[i] & 127u) != note) recording_end(t, i);   /* (it was another the last time round) */
+#endif
     drum_event_pitch=r->pitch; drum_event_length=recorded_gate(r)?gate:0;
 #if MELODEE_PUNTO
     /* SEL raises the selected loop's notes too, as they begin; not while notes are added: then only the new ones */
     if (trk_index(t) < NLOOP)
-        punto_quarter[trk_index(t)][recorded_note(r)] = (uint8_t)((r->pitch > 0) + (punto_sel(trk_index(t)) && !rec_on(t)));
+        punto_quarter[trk_index(t)][note] = (uint8_t)(quarter + (punto_sel(trk_index(t)) && !rec_on(t)));
 #endif
-    trk_note_on(t, recorded_note(r), r->vel);
-    chord_auto_observe(t, recorded_note(r));
+    trk_note_on(t, note, r->vel);
+    chord_auto_observe(t, note);
     drum_event_pitch=0; drum_event_length=0;
     uint32_t was = recording_sounding(i), remaining = gate > late ? gate - late : 0u;
 #if MELODEE_RECORD_QUEUE
     if (remaining && !recording_queue_add(t, i, remaining)) remaining = 0;
     if (!remaining) { recording_queue_remove(i); recording_run[i].left = 0; }
+    else recording_message[i] = (uint8_t)(note | 128u);
 #else
     recording_run[i].left = remaining;
 #endif
-    if (remaining && !was) recording_refs[trk_index(t)][recorded_note(r)]++;
+    if (remaining && !was) recording_refs[trk_index(t)][note]++;
     if (!remaining) {
-        if (was && recording_refs[trk_index(t)][recorded_note(r)]) recording_refs[trk_index(t)][recorded_note(r)]--;
-        recording_off(t, recorded_note(r));
+        if (was && recording_refs[trk_index(t)][note]) recording_refs[trk_index(t)][note]--;
+        recording_off(t, note);
     }
     if (remaining) recording_live_add(i);
 }
