@@ -402,9 +402,71 @@ static int test_taglio(void)
     fm1_in.buttons = 0; punto.arp_mask = 0;
     return bad;
 }
+static int test_hand(void)
+{
+    int bad = 0;
+    drum_setup();
+    riff(120, 4, 1, 0, 4); until(8.05); heard_n = 0;
+    loop_rec(1, 4, 1); until(12.05); key(80, 12.1, 12.4); until(17.5);
+    song.sel = 0; heard_n = 0;
+    key(50, 17.7, 18.2);
+    bad += check("a key on a loop that plays: it gives way at once", punto.hand == 1 && !punto.cut);
+    until(19.9);
+    bad += check(".. alone: the other loop and Klek go on", !heard_of(60, 63) && punto.klek);
+    key(52, 19.95, 20.3); until(23.9);
+    bad += check("no return while there are keys", punto.hand == 1 && !heard_of(60, 63) && heard_of(80, 80) == 1);
+    until(27.9);
+    bad += check(".. then from the loop's start, whole", !punto.hand && heard_of(60, 63) == 4 && heard_of(60, 60) == 1 && together());
+    until(29.1); song.octave = 2; heard_n = 0; until(37.05);
+    bad += check("OCT moves the keys, not the loop", heard_of(60, 63) == 8 && notes_kept() == 4);
+    song.octave = 0;
+    song.sel = KLEK; key(36, 37.2, 37.4); until(37.6); int gave = punto.hand == 1 << KLEK && !klek_n;
+    until(39.9); gave &= punto.hand == 1 << KLEK; until(40.05);
+    bad += check("Klek too: played by hand he stops, back at the first loop's start", gave && !punto.hand && klek_n);
+    song.sel = 0; request(PTQ_REC); heard_n = 0; key(70, 41.1, 41.4); until(44);
+    bad += check("adding notes: the loop goes on under them", !punto.hand && heard_of(61, 63) == 3 && notes_kept() == 5);
+    request(PTQ_REC); key(50, 45, 45.1); request(PTQ_PLAY); block(); block();
+    bad += check("stop: nobody stays silent", !punto.hand);
+    song.sel = 2; request(PTQ_CLEAR_ALL); block();
+    bad += check("clear all: three empty loops, stopped", !punto.lcm && !song.playing && punto_first() == NLOOP);
+    riff(120, 4, 1, 0, 4); fresh(120, 4, 1); zero(); key(60, 0.02, 0.5); until(4.02); input_on(&trk[0], 60, 100); until(4.3); input_off(&trk[0], 60);
+    bad += check("going round into a loop that has just closed does not silence it", !punto.hand && punto.loop[0].state == PT_PLAY);
+    return bad;
+}
+static uint32_t hits(uint32_t kk)                /* Klek's hits in 16 rounds of 7/8 */
+{
+    uint32_t n = 0;
+    riff(120, 7, 1, 0, 1);
+    punto.klekiness = (uint8_t)kk;
+    while (punto.at != punto.lcm - 1u) block();
+    for (uint32_t i = 0, last = punto.at; i < 16 * 14; i++) {
+        while (punto.at == last) block();
+        last = punto.at;
+        n += klek_n;
+    }
+    return n;
+}
+static int test_klekiness(void)
+{
+    int bad = 0;
+    drum_setup();
+    uint32_t n[6], up = 1;
+    for (uint32_t i = 0; i < 6; i++) { n[i] = hits(i * 20); up &= !i || n[i] > n[i - 1]; }
+    printf("punto: Klek's hits in 16 rounds of 7/8, Klekiness 0 .. 100: %u %u %u %u %u %u\n", n[0], n[1], n[2], n[3], n[4], n[5]);
+    bad += check("more Klekiness, more Klek", up);
+    punto.klekiness = 0;
+    bad += check("0: kicks alone", drums_are("k---k---------"));
+    punto.klekiness = 100;
+    char a[60], b[60]; int differ = 0;
+    drums(a, 14);
+    for (uint32_t i = 0; i < 8; i++) { drums(b, 14); differ |= strcmp(a, b) != 0; }
+    bad += check("100: no two rounds need be the same", differ);
+    punto.klekiness = 50;
+    return bad;
+}
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_klek() + test_taglio();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

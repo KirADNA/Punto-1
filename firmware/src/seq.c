@@ -67,8 +67,10 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 static void live_note_on(const track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t i, k = trk_index(t);
-    if (drum_track(t))
+    if (drum_track(t)) {
+        if (k == KLEK) punto.struck = 1;
         return;
+    }
     live_held[k][note >> 5] |= 1u << (note & 31u);
     live_velocity[k][note] = (uint8_t)vel;
     for (i = 0; i < 4u; i++)

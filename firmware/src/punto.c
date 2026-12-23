@@ -56,6 +56,7 @@ static void punto_tick(uint32_t n)
     while (punto.frac >= PT_TICK) {
         punto.frac -= PT_TICK;
         punto.at = punto.at + 1u;
+        punto_quiet();
         if (punto.lcm && punto.at >= punto.lcm) {
             punto.at = 0;
             punto.met = 1;
@@ -142,6 +143,14 @@ static void punto_wipe(uint32_t k)
 /* --------------------------------------------------------------- the ISR --- */
 static void punto_request(uint32_t k, uint32_t req)
 {
+    if (req == PTQ_CLEAR_ALL) {
+        for (k = 0; k < NLOOP; k++) punto_wipe(k);
+        return;
+    }
+    if (k >= NLOOP) {                            /* Klek: nothing to record or to clear */
+        if (req == PTQ_PLAY && punto.lcm) transport_req = song.playing ? 2 : 1;
+        return;
+    }
     ploop_t *l = &punto.loop[k];
     track_t *t = &trk[k];
     uint32_t st = l->state;
@@ -180,7 +189,7 @@ static void punto_block(void)
     uint32_t req = punto.req, k, pos;
     if (req) {
         punto.req = PTQ_NONE;
-        if (song.sel < NLOOP) punto_request(song.sel, req);
+        punto_request(song.sel, req);
     }
     for (k = 0; k < NLOOP; k++) {
         ploop_t *l = &punto.loop[k];
@@ -204,6 +213,7 @@ static void punto_block(void)
             if (pos < punto.last) {              /* round once: closed */
                 punto_seam(t);
                 punto_disarm(k);
+                punto.grace = 2;                 /* (the player going round into it: let it be heard) */
             } else if (!song.playing)            /* stopped from outside: what there is */
                 punto_disarm(k);
             punto.last = pos;
@@ -217,4 +227,5 @@ static void punto_block(void)
     }
     punto.met = 0;
     punto_cut();
+    punto_hand();
 }

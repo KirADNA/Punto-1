@@ -31,6 +31,13 @@ static int gray(void)
     }
     return 1;
 }
+static uint32_t colored(uint16_t want) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += swap16(host_screen[i]) == want; return n; }
+static int red_blinks(uint16_t want)
+{
+    uint32_t on = 0, off = 0;
+    for (uint32_t i = 0; i < 10; i++) { p_run(60); p_frame(); if (colored(want) > 80) on++; else if (gray()) off++; }
+    return on > 1 && off > 1 && on + off == 10;
+}
 static void shot(const char *name)
 {
     char p[300];
@@ -58,9 +65,11 @@ int main(int argc, char **argv)
     p_turn(EN_K1, -4); p_turn(EN_K2, -2); p_turn(EN_K3, 1);
     bad += pcheck("HOME: KNOB 1..3 the loops' volumes", trk[0].p[P_LEVEL] == 100 && trk[1].p[P_LEVEL] == 102 && trk[2].p[P_LEVEL] == 105 &&
                   punto.loop[0].len == 8);
-    p_tap(B_SEQ); p_turn(EN_K4, -5);
-    bad += pcheck("SEQ: KNOB 4 the tempo", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
+    p_tap(B_GLO); p_turn(EN_K4, -5);
+    bad += pcheck("GLO: KNOB 4 the tempo", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
     song.g[G_BPM] = 120;
+    p_tap(B_SEQ); p_turn(EN_K4, -5);
+    bad += pcheck(".. and no longer SEQ's", song.g[G_BPM] == 120);
     p_turn(EN_K3, 1); p_turn(EN_K2, 2); shot("2_dieci_sedicesimi");
     bad += pcheck("KNOB 2 the beats, KNOB 3 what one lasts", punto.loop[0].len == 10 && punto.loop[0].div == 2);
     p_turn(EN_K3, -3); p_turn(EN_K3, 1); p_turn(EN_K2, -3);
@@ -69,6 +78,7 @@ int main(int argc, char **argv)
     bad += pcheck("REC: the count-in, large", punto.loop[0].state == PT_COUNT && cin_left == 4 && gray());
     p_run(2000); p_frame();
     bad += pcheck("then the take, with nothing played yet", punto.loop[0].state == PT_REC && song.playing);
+    bad += pcheck("a red dot blinks", red_blinks(0xF800));
     for (uint32_t k = 0; k < 3; k++) p_play(k * 2, 120, 124);
     shot("4_registro");
     p_turn(EN_K2, 5); p_turn(EN_K3, 1);
@@ -79,7 +89,7 @@ int main(int argc, char **argv)
     bad += pcheck("a closed loop: its beats can change, not what they last", trk[0].p[P_SLEN] == 8 && punto.loop[0].div == 1);
     p_turn(EN_K2, -1); p_run(10);
     p_tap(B_REC); shot("6_aggiungo");
-    bad += pcheck("REC: adding notes", punto.loop[0].state == PT_DUB);
+    bad += pcheck("REC: adding notes, red again", punto.loop[0].state == PT_DUB && red_blinks(0xF800));
     p_tap(B_REC); p_tap(B_PLAY); p_frame(); shot("7_fermo");
     bad += pcheck("REC, PLAY: stopped, the loop kept", punto.loop[0].state == PT_PLAY && !song.playing && trk[0].p[P_SLEN] == 7);
     p_tap(B_PLAY); p_run(200); p_frame();
@@ -102,16 +112,42 @@ int main(int argc, char **argv)
     int coming = punto.cut != 0;
     p_run(20000); p_frame();
     bad += pcheck("let go: all back in the end", coming && !punto.cut);
+    p_turn(EN_SELECT, 2); shot("c_klek");
+    bad += pcheck("SELECT: Klek comes after the loops", song.sel == KLEK && gray());
+    p_turn(EN_SELECT, 1); p_tap(B_SEQ); p_turn(EN_K2, 3); p_turn(EN_K3, 1); shot("d_klek_seq");
+    bad += pcheck(".. the last one; SEQ's knobs do nothing on him", song.sel == KLEK && punto.loop[0].len == 7 && punto.loop[1].len == 5);
+    p_press(B_REC); shot("e_klek_rec");
+    int yellow = colored(0xFFE0) > 80;
+    let_go(); p_run(800); p_frame();
+    bad += pcheck("REC on Klek: yellow, briefly, and nothing recorded", yellow && gray() && punto_busy() == NLOOP && punto.lcm == 70);
+    p_press(B_REC); p_run(1600); p_frame(); let_go();
+    bad += pcheck(".. held: no loop cleared", punto.lcm == 70);
+    p_tap(B_PLAY); p_run(5); int stopped = !song.playing; p_tap(B_PLAY); p_run(5);
+    bad += pcheck(".. PLAY works as ever", stopped && song.playing);
+    p_turn(EN_ALGO, 5); shot("f_klekiness");
+    int kk = punto.klekiness;
+    p_turn(EN_ALGO, -100); int none = punto.klekiness; p_turn(EN_ALGO, 100);
+    bad += pcheck("ALGORITHM: Klekiness, 0 to 100", kk == 55 && none == 0 && punto.klekiness == 100);
+    punto.klekiness = 50; p_run(1300); p_frame();
+    p_turn(EN_SELECT, -2); p_tap(B_HOME);
+    fm1_in.notes = host_notes = 1u << 5; p_run(60); p_frame(); shot("g_a_mano");
+    int hand = punto.hand == 2;
+    fm1_in.notes = 0; p_run(8000); p_frame();
+    bad += pcheck("a key: the loop gives way, and comes back", hand && !punto.hand);
     p_turn(EN_SELECT, -1);
     p_press(B_REC); p_run(1000); p_frame();
     int kept = punto.loop[0].state != PT_EMPTY;
-    p_run(600); p_frame(); let_go();
+    p_run(600); p_frame(); p_run(5); p_frame(); shot("h_rec_tenuto"); let_go();
     bad += pcheck("REC held 1.5 s clears the loop, 1 s does not", kept && punto.loop[0].state == PT_EMPTY && punto.loop[1].state == PT_PLAY && song.playing);
+    p_tap(B_REC); p_run(5); p_tap(B_REC); p_run(5);
+    p_press(B_REC); p_run(4800); p_frame(); int others = punto.loop[1].state == PT_PLAY;
+    p_run(300); p_frame(); p_run(5); let_go();
+    bad += pcheck("REC held 5 s clears them all", others && !punto.lcm && !song.playing);
     p_tap(B_OCTUP);
     int up = *octave_control() == 1;
     fm1_in.buttons = 1u << panel.btn[B_OCTDN]; p_press(B_OCTUP); let_go();
     bad += pcheck("OCT+ the keys' octave, both: back to 0", up && *octave_control() == 0);
-    punto.loop[0].len = 64; punto.loop[0].div = 2; punto.loop[0].state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("c_lungo");
+    punto.loop[0].len = 64; punto.loop[0].div = 2; punto.loop[0].state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("i_lungo");
     bad += pcheck("the longest loop fits", gray());
     return bad != 0;
 }

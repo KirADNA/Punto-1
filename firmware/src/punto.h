@@ -5,7 +5,7 @@
 #define NLOOP 3u                         /* loop k is track k */
 #define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
 enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for the others' Punto */
-enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR };
+enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL };
 #define PT_COUNT_BEATS 4u
 #define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
 typedef struct {
@@ -19,9 +19,14 @@ static struct {
     uint32_t last;                       /* the take's place at the last block (clock units) */
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
     volatile uint8_t cut, klek;          /* bit a track: silent (Taglio, or not back from it yet); Klek plays */
+    volatile uint8_t hand;               /* bit a track: silent because its player plays it by hand */
+    uint8_t quiet[NLOOP + 1u], grace;    /* sixteenths since a track's last key; .. in which a key does not silence */
+    uint32_t keys[NLOOP + 1u][4];        /* the keys down at the last block */
+    volatile uint8_t klekiness;          /* 0..100 */
+    uint8_t struck;                      /* a drum was struck by hand (drums are never held) */
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
     uint32_t frac;                       /* .. and clock units into this one */
-} punto = {.loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
+} punto = {.klekiness = 50, .loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
 static uint32_t punto_busy(void)
 {
