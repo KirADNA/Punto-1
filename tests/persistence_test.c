@@ -135,6 +135,7 @@ static int staged_import_persistence(void)
     bad+=check("retry starts after committed prefix and unlocks the receive buffer",!sx_import.count&&!fm6_rx_ready&&native_used(ENGI_FM6,35)&&native_raw(ENGI_FM6,5)[118]=='B'&&native_raw(ENGI_FM6,4)[118]=='A');
     return bad;
 }
+#ifndef PERSISTENCE_NO_MAIN                      /* (punto_save_test.c) */
 int main(void)
 {
     int bad = 0, ok;
@@ -352,4 +353,5 @@ int main(void)
     return bad != 0;
 }
 
+#endif
 #endif

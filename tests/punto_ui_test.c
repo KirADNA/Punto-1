@@ -218,6 +218,18 @@ int main(int argc, char **argv)
     p_press(B_REC); p_run(4800); p_frame(); int others = punto.loop[1].state == PT_PLAY;
     p_run(300); p_frame(); p_run(5); let_go();
     bad += pcheck("REC held 5 s clears them all", others && !punto.lcm && !song.playing);
+    /* SEL and SAVE */
+    p_turn(EN_SELECT, -3); p_press(B_SCL); shot("ia_sel"); int sel = punto_sel(0); let_go(); sel &= !punto_sel(0);
+    bad += pcheck("SEL held: the selected loop's quarter tone", sel);
+    p_tap(B_SAVE); int none_yet = punto_save_slot() == PROJ_SLOTS && pu.say; p_run(1600); p_frame(); none_yet &= !pu.say;
+    p_press(B_SAVE); p_run(500); p_frame(); shot("ib_salvo"); p_run(500); p_frame(); shot("ic_salvato");
+    bad += pcheck("SAVE: a tap does not, held 1 s it saves", none_yet && punto_save_slot() < PROJ_SLOTS && !strcmp(pu.say, "SALVATO"));
+    p_run(1600); p_frame(); int once = !pu.say; let_go();
+    punto.klekiness = 12; int again = punto_load();
+    bad += pcheck(".. once; and it comes back", once && again && punto.klekiness == 50);
+    song.playing = 1; p_press(B_SAVE); p_run(1000); p_frame(); shot("id_ferma"); int no = !strcmp(pu.say, "FERMA PER SALVARE"); let_go();
+    song.playing = 0; p_run(1600); p_frame();
+    bad += pcheck(".. not while it plays: it says so", no);
     p_tap(B_OCTUP);
     int up = *octave_control() == 1;
     fm1_in.buttons = 1u << panel.btn[B_OCTDN]; p_press(B_OCTUP); let_go();

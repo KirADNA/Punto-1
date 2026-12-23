@@ -31,6 +31,8 @@ static struct {
     uint8_t trim[NPART][NVOICE];                 /* the sound's level, from the attack: a sound going away keeps its own */
     int16_t rise[NPART][NVOICE];                 /* the attack, Q15 */
 } pvox __attribute__((section(".pool")));
+/* quarter tones above its key at which a track last began each note (SEL; a recorded note keeps its own) */
+static uint8_t punto_quarter[NPART][128] __attribute__((section(".pool")));
 /* voice.c: voice i of part p starts from silence; its gain over this block's end */
 static inline void punto_trim_from(uint32_t p, uint32_t i) { if (p < NPART) pvox.trim[p][i] = psnd.trim[p]; }
 static inline void punto_rise_from(uint32_t p, uint32_t i) { if (p < NPART) pvox.rise[p][i] = 0; }

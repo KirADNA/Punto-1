@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PUNTO-1: SAVE and power-on (firmware/src/punto_save.c) against the NOR flash of persistence_test.c. */
+#define MELODEE_PUNTO 1
+#define PERSISTENCE_NO_MAIN 1
+#include "persistence_test.c"
+static struct { uint8_t sound[NPART]; } pu;      /* (the one thing it needs of punto_ui.c) */
+#include "../firmware/src/punto_save.c"
+
+static int scheck(const char *what, int ok) { printf("punto save: %-78s %s\n", what, ok ? "ok" : "FAIL"); return ok ? 0 : 1; }
+static void pick(uint32_t t, uint32_t n)         /* punto_ui_sound */
+{
+    const punto_sound_t *s = &PUNTO_SOUND[t][n];
+    psnd.trim[t] = s->gain;
+    engine_load_of(&trk[t], s->engine, s->preset);
+    punto_dress(t, s, pu.sound[t] ? &PUNTO_SOUND[t][pu.sound[t] - 1u] : 0);
+    pu.sound[t] = (uint8_t)(n + 1u);
+}
+static void hush(void) { for (uint32_t i = 0; i < 400; i++) { int32_t o[2 * CTL]; mix_block(o, CTL); } }
+static void run_until(uint32_t at) { while (punto.at != at) { int32_t o[2 * CTL]; mix_block(o, CTL); } }
+static void off_and_on(void)                     /* the power goes, and is back */
+{
+    static uint8_t keep[sizeof nor];
+    static const __typeof__(psnd) clean = {.trim = {64, 64, 64, 64}, .v = {{100}, {100}, {100}, {100}}, .m = {4, 40, 60, 60}, .cut = {127 << 8, 127 << 8, 127 << 8, 127 << 8}};
+    memcpy(keep, nor, sizeof nor);
+    reset();
+    memcpy(nor, keep, sizeof nor);
+    memset(&proj_meta, 0, sizeof proj_meta); memset(proj_bank_slot, 0, sizeof proj_bank_slot);
+    recording_reset(); memset(drum_patch, 0, sizeof drum_patch); memset(&pu, 0, sizeof pu); memcpy(&psnd, &clean, sizeof psnd);
+    memset(punto_quarter, 0, sizeof punto_quarter);
+    memset(&punto, 0, sizeof punto); punto.klekiness = 50;
+    for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 8, punto.loop[k].div = 1;
+    song.ntrk = NPART; proj_cur = PROJ_NO_SLOT; proj_name[0] = 0;
+    persist_boot();
+}
+/* a loop of 7/8 with a note, and one a quarter tone up, on loop 1; 5/16 with one on loop 3; sounds, effects */
+static void music(void)
+{
+    static const uint32_t N[][3] = {{0, 48, 0}, {0, 50, 1}, {2, 72, 1}};
+    song.g[G_BPM] = 97; punto.klekiness = 73; song.sel = 2;
+    pick(0, 4); pick(1, 1); pick(2, 5); pick(KLEK, 2);
+    trk[0].p[P_E1] = 81; psnd.v[2][PS_REVERB] = 66; psnd.v[1][PS_CUT] = 40; psnd.m[PM_TIME] = 2;
+    trk[1].p[P_LEVEL] = 77;
+    punto.loop[1].len = 13; punto.loop[1].div = 0;
+    punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
+    for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
+    for (uint32_t i = 0; i < 3; i++) {
+        track_t *t = &trk[N[i][0]];
+        punto_quarter[N[i][0]][N[i][1]] = (uint8_t)N[i][2];
+        t->seq_idx = (uint16_t)(1u + i); t->seq_pos = 0;
+        t->step[1u + i].time = ST_NOTE;
+        recording_note(t, N[i][1], 100, 1u + i); recording_release(t, N[i][1]);
+    }
+    for (uint32_t k = 0; k < NLOOP; k++) trk[k].seq_idx = 0;
+    punto_lcm();
+}
+static int same(uint32_t bpm)
+{
+    uint32_t n[3] = {0}, q = 0;
+    for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) {
+        uint32_t k = recorded_owner(&recording[i]) / NPAT;
+        if (k < 3) n[k]++;
+        q += recording[i].pitch == (recorded_note(&recording[i]) != 48);
+    }
+    return n[0] == 2 && !n[1] && n[2] == 1 && q == 3 && song.g[G_BPM] == (int16_t)bpm && punto.klekiness == 73 && song.sel == 2 &&
+        pu.sound[0] == 5 && pu.sound[1] == 2 && pu.sound[2] == 6 && pu.sound[KLEK] == 3 && trk[0].eng_req == ENGI_H1 && trk[0].p[P_E1] == 81 &&
+        psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
+        trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&
+        punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_EMPTY && punto.loop[2].state == PT_PLAY &&
+        punto.loop[0].len == 7 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 70;
+}
+int main(void)
+{
+    int bad = 0;
+    reset(); off_and_on();
+    bad += scheck("nothing saved: nothing loaded", !punto_load());
+    /* somebody's Melodee project first: it stays as it is */
+    trk[0].p[P_LEVEL] = 33; int other = project_save_as(0, "MIO") == 0;
+    music();
+    song.playing = 1; uint32_t busy = punto_save(); song.playing = 0;
+    bad += scheck("while it plays it does not save", busy == 1 && punto_save_slot() == PROJ_SLOTS);
+    uint32_t rc = punto_save();
+    bad += scheck("SAVE: in a slot of its own", other && !rc && punto_save_slot() == 1);
+    bad += scheck(".. and what is there goes on as it was", same(97));
+    off_and_on(); int back = punto_load();
+    bad += scheck("power-on: loops, quarter tones, sounds, kit, effects, lengths, Klekiness", back && same(97));
+    seq_start(); run_until(4); int plays = song.playing && punto.klek; run_until(8);
+    bad += scheck(".. and PLAY plays them", plays && punto.lcm == 70); seq_stop(); hush();
+    /* the power goes in the middle of a save, at every kind of place */
+    int whole = 1; uint32_t olds = 0, news = 0;
+    for (int f = 0; f < 200; f += f < 8 ? 1 : 13) {
+        off_and_on(); (void)punto_load();
+        uint32_t was = (uint32_t)song.g[G_BPM];
+        song.g[G_BPM] = (int16_t)(100 + f % 97);
+        fail_after = f; (void)punto_save(); fail_after = -1;
+        off_and_on(); whole &= punto_load();
+        int is_new = same(100u + (uint32_t)f % 97u), is_old = same(was);
+        whole &= is_new || is_old; olds += is_old && !is_new; news += is_new;
+    }
+    printf("punto save: cut short: %u times the one before, %u times the new one\n", olds, news);
+    bad += scheck("a save cut short leaves a whole one", whole && olds);
+    for (int i = 0; i < 40; i++) { song.g[G_BPM] = (int16_t)(100 + i); whole &= !punto_save(); }
+    off_and_on(); whole &= punto_load() && same(139);
+    bad += scheck("forty saves: always the same slot, the last one", whole && punto_save_slot() == 1);
+    project_load(0);
+    bad += scheck("the other project is as it was", trk[0].p[P_LEVEL] == 33);
+    return bad != 0;
+}

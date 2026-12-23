@@ -12,7 +12,7 @@
  * a time, each at a start of the first loop: Klek at the next one, then a loop where it starts together with the first.
  *
  * Playing by hand: a key on a track that is going round silences its loop (or Klek), which goes on unheard and is back
- * at its own next start after a quarter without keys. Not while recording. */
+ * at its own next start at which no key is down. Not while recording. */
 static uint32_t punto_first(void)                /* the loop that gives the metre (NLOOP: none) */
 {
     uint32_t k;
@@ -114,13 +114,6 @@ static void punto_silence(uint32_t k)            /* track k's own notes end now;
     }
 }
 static int punto_keys(uint32_t k) { return (live_held[k][0] | live_held[k][1] | live_held[k][2] | live_held[k][3]) != 0; }
-static void punto_quiet(void)                    /* a sixteenth has passed */
-{
-    if (punto.grace) punto.grace--;
-    for (uint32_t k = 0; k <= KLEK; k++)
-        if (punto_keys(k)) punto.quiet[k] = 0;
-        else if (punto.quiet[k] < 255u) punto.quiet[k]++;
-}
 static void punto_hand(void)                     /* once a block: who has begun to play over their own loop */
 {
     for (uint32_t k = 0; k <= KLEK; k++) {
@@ -130,7 +123,6 @@ static void punto_hand(void)                     /* once a block: who has begun 
             punto.keys[k][i] = live_held[k][i];
         }
         if (k == KLEK && punto.struck) punto.struck = 0, down = 1;
-        if (down) punto.quiet[k] = 0;
         if (!on) punto.hand &= (uint8_t)~(1u << k);
         else if (down && !punto.grace && !((punto.hand >> k) & 1u)) {
             if (k < NLOOP) punto_silence(k);     /* (a drum just rings out) */
@@ -166,7 +158,7 @@ static void punto_return(uint32_t n)
     for (at = punto.at, passed = punto.frac + n; passed >= PT_TICK; passed -= PT_TICK) {
         ++at;
         for (k = 0; k <= KLEK; k++)
-            if ((punto.hand >> k) & 1u && punto.quiet[k] >= 4u && !punto_keys(k) && at % punto_ticks(&trk[k == KLEK ? f : k]) == 0)
+            if ((punto.hand >> k) & 1u && !punto_keys(k) && at % punto_ticks(&trk[k == KLEK ? f : k]) == 0)
                 punto.hand &= (uint8_t)~(1u << k);
         if (punto_held() || at % punto_ticks(&trk[f])) continue;
         if ((punto.cut >> KLEK) & 1u) { punto.cut &= (uint8_t)~(1u << KLEK); continue; }

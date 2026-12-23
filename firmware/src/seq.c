@@ -711,6 +711,9 @@ static void seq_advance(uint32_t n);
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
     if (vel) chord_auto_observe(t, note);
+#if MELODEE_PUNTO
+    if (trk_index(t) < NLOOP) punto_quarter[trk_index(t)][note & 127u] = (uint8_t)punto_sel(trk_index(t));
+#endif
     uint32_t started = vel && rec_note_start(t);
     countin_note(t,note,vel);
     last_note = (uint8_t)note;

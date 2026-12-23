@@ -328,6 +328,76 @@ static int test_lists(void)
     printf("punto sound: host work, one note: Tight Bass 100, Shred %.0f\n", 100 * cost[1] / cost[0]);
     return bad;
 }
+/* SEL */
+static int cents(const float *y, uint32_t note)  /* how far from the note, by its first harmonics */
+{
+    double best = 0; int at = 0;
+    for (int c = -20; c <= 80; c += 5) {
+        double sum = 0;
+        for (int h = 1; h <= 6; h++) {
+            double w = 2 * M_PI * 440 * pow(2, ((double)note - 69 + c / 100.0) / 12) * h / FS, k = 2 * cos(w), a = 0, b = 0;
+            for (uint32_t i = FS / 10; i < FS; i++) { double s = y[i] + k * a - b; b = a; a = s; }
+            sum += a * a + b * b - k * a * b;
+        }
+        if (sum > best) best = sum, at = c;
+    }
+    return at;
+}
+static int test_quarter(void)
+{
+    int bad = 0;
+    char b[100];
+    double lo = 9, hi = 0;
+    punto.sel_mask = 1u << 3;
+    trk_all_off(&trk[0]); trk[0].nmono = trk[0].mono_note = 0;      /* (a low note still held would win) */
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
+        static float one[2][FS];                 /* with SEL; as it is */
+        double e[2] = {0}, d[2] = {0}, x[2] = {0}, n = 0;
+        for (uint32_t q = 0; q < 3; q++) {       /* .. and with all the synth tuned 50 cents up: the same as SEL */
+            reset(ENGI_FM6); choose(t, k); song.sel = 0; song.g[G_TUNE] = q == 2 ? 50 : 0;
+            memset(h1_more, 0, sizeof h1_more); for (uint32_t i = 0; i < NVOICE; i++) h1_more[0][i].rng = 1000;
+            memset(h1_part, 0, sizeof h1_part); h1_last[0] = 0; vage = 0;
+            run(0.1); npcm = 0;
+            fm1_in.buttons = (q == 0) << 3; input_on(&trk[0], t ? 57 : 45, 100); fm1_in.buttons = 0;     /* (let go: the note stays) */
+            run(1); input_off(&trk[0], t ? 57 : 45);
+            if (q < 2) memcpy(one[q], pcm, sizeof one[0]);
+        }
+        song.g[G_TUNE] = 0;
+        for (uint32_t i = 0; i < FS / 2; i++) { n += pcm[i] * pcm[i]; for (uint32_t q = 0; q < 2; q++) e[q] += one[q][i] * one[q][i], x[q] += one[q][i] * pcm[i]; }
+        for (uint32_t q = 0; q < 2; q++) d[q] = x[q] / sqrt(e[q] * n);
+        if (d[0] < 0.9) {                        /* (the same pitch, in another phase) */
+            int up = cents(one[0], t ? 57 : 45) - cents(one[1], t ? 57 : 45);
+            if (up >= 45 && up <= 55) continue;
+        }
+        if (d[0] < 0.9 || d[1] > 0.6) printf("  %s: as tuned up %.2f, as it was %.2f\n", PUNTO_SOUND[t][k].name, d[0], d[1]);
+        lo = fmin(lo, d[0]);
+        hi = fmax(hi, d[1]);
+    }
+    snprintf(b, sizeof b, "SEL: a quarter tone up on every sound (as tuned so %.2f.., as before ..%.2f)", lo, hi);
+    bad += check(b, lo > 0.9 && hi < 0.6);
+    /* in the loop: recorded so, heard so; SEL on a loop that plays; never on the others, nor on Klek */
+    reset(ENGI_FM6); choose(0, 1); song.sel = 0; punto.loop[0].len = 4;
+    for (uint32_t i = 0; i < NLOOP; i++) punto.loop[i].state = PT_EMPTY;
+    punto.req = PTQ_REC; for (uint32_t i = 0; i < 4 * FS && punto.loop[0].state != PT_REC; i += CTL) run((double)CTL / FS);
+    run(0.02); input_on(&trk[0], 48, 100); run(0.1); input_off(&trk[0], 48); run(0.3);
+    fm1_in.buttons = 1u << 3; input_on(&trk[0], 50, 100); fm1_in.buttons = 0; run(0.1); input_off(&trk[0], 50);
+    for (uint32_t i = 0; i < 4 * FS && punto.loop[0].state != PT_PLAY; i += CTL) run((double)CTL / FS);
+    int kept = 0;
+    for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) kept += recording[i].pitch == (recorded_note(&recording[i]) == 50) ? 1 : 100;
+    bad += check("SEL: the recorded note keeps it, the other does not", kept == 2);
+    int32_t seen[3][2] = {{0}};
+    for (uint32_t how = 0; how < 3; how++) {     /* as recorded; SEL held; held while adding notes */
+        if (how == 2) { punto.req = PTQ_REC; run(0.01); }
+        fm1_in.buttons = (how > 0) << 3;
+        for (uint32_t i = 0; i < 2 * FS; i += CTL) { run((double)CTL / FS); for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].gate) seen[how][trk[0].v[v].note == 50] = trk[0].v[v].pitch16 - trk[0].v[v].note * 16; }
+    }
+    bad += check("SEL: a loop that plays goes up with it, not while notes are added", seen[0][0] == 0 && seen[0][1] == 8 && seen[1][0] == 8 && seen[1][1] == 16 && seen[2][0] == 0 && seen[2][1] == 8);
+    song.sel = 1; int others = !punto_sel(0) && punto_sel(1); song.sel = KLEK; others &= !punto_sel(KLEK) && !punto_sel(0);
+    bad += check("SEL: only the selected loop, never Klek", others);
+    fm1_in.buttons = 0; punto.sel_mask = 0; song.sel = 0; seq_stop();
+    for (uint32_t i = 0; i < NLOOP; i++) punto_wipe(i);
+    return bad;
+}
 /* the heaviest case: everything on, on all the tracks, all sounding, a performance effect held */
 static double load(int fx, int punchfx)
 {
@@ -362,7 +432,7 @@ static int test_load(void)
 }
 int main(void)
 {
-    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_load();
+    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }

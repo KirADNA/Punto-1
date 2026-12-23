@@ -20,11 +20,12 @@ static struct {
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
     volatile uint8_t cut, klek;          /* bit a track: silent (Taglio, or not back from it yet); Klek plays */
     volatile uint8_t hand;               /* bit a track: silent because its player plays it by hand */
-    uint8_t quiet[NLOOP + 1u], grace;    /* sixteenths since a track's last key; .. in which a key does not silence */
+    uint8_t grace;                       /* sixteenths in which a key does not silence its loop */
     uint32_t keys[NLOOP + 1u][4];        /* the keys down at the last block */
     volatile uint8_t klekiness;          /* 0..100 */
     uint8_t struck;                      /* a drum was struck by hand (drums are never held) */
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
+    volatile uint32_t sel_mask;          /* .. and SEL: what the selected loop plays is a quarter tone higher */
     uint32_t frac;                       /* .. and clock units into this one */
 } punto = {.klekiness = 50, .loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
@@ -35,6 +36,7 @@ static uint32_t punto_busy(void)
         if (punto.loop[k].state != PT_EMPTY && punto.loop[k].state != PT_PLAY) break;
     return k;
 }
+static int punto_sel(uint32_t k) { return k < NLOOP && song.sel == k && (fm1_in.buttons & punto.sel_mask) != 0; }
 /* the tempo is heard up to the end of a loop's first take, whatever Melodee's click preference; Klek does it better */
 static int punto_click(void)
 {

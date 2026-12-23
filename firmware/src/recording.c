@@ -702,6 +702,9 @@ static int recording_note(track_t *t, uint32_t note, uint32_t vel, uint32_t step
     recording_unlink(free);
     recorded_note_t *r = &recording[free];
     *r = (recorded_note_t){.on=(uint16_t)on, .duration=1, .note7=(uint8_t)note, .vel=(uint8_t)vel};
+#if MELODEE_PUNTO
+    if (trk_index(t) < NLOOP) r->pitch = punto_quarter[trk_index(t)][note & 127u] != 0;    /* (SEL: a quarter tone up) */
+#endif
     recorded_set_owner(r, owner); recorded_set_step(r, actual, step != actual, step == 0u && actual);
     recording_insert(t, free);
     memset(&recording_run[free], 0, sizeof recording_run[free]);
@@ -840,6 +843,11 @@ static void recording_fire(track_t *t, uint32_t i, uint32_t period, uint32_t lat
     if (chance < 100u && rng() % 100u >= chance) return;
     uint32_t gate = recording_gate(r, period);
     drum_event_pitch=r->pitch; drum_event_length=recorded_gate(r)?gate:0;
+#if MELODEE_PUNTO
+    /* SEL raises the selected loop's notes too, as they begin; not while notes are added: then only the new ones */
+    if (trk_index(t) < NLOOP)
+        punto_quarter[trk_index(t)][recorded_note(r)] = (uint8_t)((r->pitch > 0) + (punto_sel(trk_index(t)) && !rec_on(t)));
+#endif
     trk_note_on(t, recorded_note(r), r->vel);
     chord_auto_observe(t, recorded_note(r));
     drum_event_pitch=0; drum_event_length=0;

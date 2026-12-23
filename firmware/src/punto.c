@@ -56,7 +56,7 @@ static void punto_tick(uint32_t n)
     while (punto.frac >= PT_TICK) {
         punto.frac -= PT_TICK;
         punto.at = punto.at + 1u;
-        punto_quiet();
+        if (punto.grace) punto.grace--;
         if (punto.lcm && punto.at >= punto.lcm) {
             punto.at = 0;
             punto.met = 1;
@@ -89,7 +89,7 @@ static void punto_seam(track_t *t)
         uint32_t next = recording_next[i], left = end - punto_note_pos(t, i);
         if (left < near)
             for (j = recording_head[recording_owner(t)]; j < RECORD_MAX; j = recording_next[j])
-                if (j != i && recorded_note(&recording[j]) == recorded_note(&recording[i]) && punto_note_pos(t, j) + left < near) {
+                if (j != i && recorded_note(&recording[j]) == recorded_note(&recording[i]) && recording[j].pitch == recording[i].pitch && punto_note_pos(t, j) + left < near) {
                     recording_remove(t, i);
                     cut = 1;
                     break;

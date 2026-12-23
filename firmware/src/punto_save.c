@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * PUNTO-1: the one memory (included by punto_ui.c). SAVE held writes everything, power-on brings it back.
+ *
+ * It is a Melodee project named PUNTO-1, in the first slot that was free: the other projects are not touched, and a save
+ * that is cut short leaves the one before. What Melodee's record has no place for goes where it keeps something PUNTO-1
+ * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
+#define PV_NAME "PUNTO-1"
+#define PV_VERSION 1u
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 1u + NLOOP * 3u)
+_Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
+static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
+{
+    uint32_t i, k;
+    for (i = 0; i < PROJ_SLOTS; i++) {
+        if (!project_used(i)) continue;
+        const char *n = proj_meta[i].name;
+        for (k = 0; k < sizeof PV_NAME && n[k] == PV_NAME[k]; k++) ;
+        if (k == sizeof PV_NAME) break;
+    }
+    return i;
+}
+static int8_t *punto_save_at(uint32_t i) { return &drum_patch[i / 32u].c[i % 16u][i % 32u < 16u ? 3 : 1]; }
+static void punto_save_put(uint32_t *i, uint32_t v)
+{
+    int8_t *b = punto_save_at(*i);
+    *b = (int8_t)((int32_t)(v & 127u) - (*i % 32u < 16u ? 0 : 64));
+    ++*i;
+}
+static uint32_t punto_save_get(uint32_t *i, uint32_t max)
+{
+    uint32_t v = (uint32_t)(*punto_save_at(*i) + (*i % 32u < 16u ? 0 : 64));
+    ++*i;
+    return v < max ? v : max;
+}
+/* 0 saved, 1 it plays (writing the flash stops the sound), 2 not saved, 3 no slot free */
+static uint32_t punto_save(void)
+{
+    uint32_t slot = punto_save_slot(), i = 0, k, j;
+    if (transport_busy()) return 1;
+    if (slot == PROJ_SLOTS) {
+        slot = project_free_slot();
+        if (project_used(slot) || project_old(slot)) return 3;
+    }
+    memset(drum_patch, 0, NLOOP * sizeof drum_patch[0]);
+    punto_save_put(&i, PV_VERSION);
+    for (k = 0; k < NPART; k++) for (j = 0; j < PS_N; j++) punto_save_put(&i, psnd.v[k][j]);
+    for (j = 0; j < PM_N; j++) punto_save_put(&i, psnd.m[j]);
+    for (k = 0; k < NPART; k++) punto_save_put(&i, pu.sound[k]);
+    punto_save_put(&i, punto.klekiness);
+    for (k = 0; k < NLOOP; k++) {
+        const ploop_t *l = &punto.loop[k];
+        punto_save_put(&i, l->state >= PT_PLAY);
+        punto_save_put(&i, l->len);
+        punto_save_put(&i, l->div);
+    }
+    return project_save_as(slot, PV_NAME) ? 2u : 0u;
+}
+/* power-on, or a test: the saved music, stopped */
+static int punto_load(void)
+{
+    uint32_t slot = punto_save_slot(), i = 0, k, j;
+    if (slot == PROJ_SLOTS) return 0;
+    project_load(slot);
+    if (proj_cur != slot) return 0;              /* (it could not be read) */
+    song.ntrk = NPART;
+    if (punto_save_get(&i, 127) != PV_VERSION) return 0;
+    fm1_irq_off();
+    for (k = 0; k < NPART; k++) for (j = 0; j < PS_N; j++) psnd.v[k][j] = (uint8_t)punto_save_get(&i, 100);
+    for (j = 0; j < PM_N; j++) psnd.m[j] = (uint8_t)punto_save_get(&i, j == PM_TIME ? PD_DIVS - 1u : 100u);
+    for (k = 0; k < NPART; k++) {                /* its place on the list, which another version may have changed */
+        uint32_t n = punto_sounds(k), s = punto_save_get(&i, n);
+        if (!s || PUNTO_SOUND[k][s - 1u].engine != trk[k].eng_req || PUNTO_SOUND[k][s - 1u].preset != trk[k].preset)
+            for (s = 1; s < n && (PUNTO_SOUND[k][s - 1u].engine != trk[k].eng_req || PUNTO_SOUND[k][s - 1u].preset != trk[k].preset); s++) ;
+        pu.sound[k] = (uint8_t)s;
+        psnd.trim[k] = PUNTO_SOUND[k][s - 1u].gain;
+    }
+    punto.klekiness = (uint8_t)punto_save_get(&i, 100);
+    for (k = 0; k < NLOOP; k++) {
+        ploop_t *l = &punto.loop[k];
+        uint32_t closed = punto_save_get(&i, 1);
+        l->len = (uint8_t)punto_save_get(&i, NSTEP);
+        l->div = (uint8_t)punto_save_get(&i, 2);
+        if (!l->len) l->len = 1;
+        if (closed) { l->len = (uint8_t)clamp(trk[k].p[P_SLEN], 1, NSTEP); l->div = (uint8_t)clamp(trk[k].p[P_SDIV], 0, 2); }
+        l->state = closed ? PT_PLAY : PT_EMPTY;
+    }
+    punto.at = punto.frac = 0;
+    punto.cut = punto.hand = 0;
+    punto_lcm();
+    fm1_irq_on();
+    return 1;
+}

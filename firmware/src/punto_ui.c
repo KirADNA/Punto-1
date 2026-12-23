@@ -7,6 +7,8 @@
  *           A red dot blinks while recording; on Klek a yellow one says no
  *   PLAY    start / stop, all the loops          OCT- OCT+  the keys' octave, both: back to 0
  *   ARP     held: the Taglio, only the first loop sounds; let go: the others come back one at a time
+ *   SEL     held: what the selected loop plays, by hand or by itself, begins a quarter tone higher; never Klek
+ *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
  *   SEQ     KNOB 2 the selected loop's beats, 1..64 (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
  *           (only while the loop is empty)
@@ -28,6 +30,8 @@
 #define PU_DENY_MS 700u
 #define PU_KK_MS 1200u
 #define PU_TAP_MS 400u
+#define PU_SAVE_MS 1000u                         /* SAVE held: everything saved */
+#define PU_SAY_MS 1500u
 #define PU_SOUND 9u                              /* pu.kk: a sound chosen */
 enum { PU_HOME, PU_SEQ, PU_GLO, PU_CHAR, PU_EDIT, PU_EDIT2, PU_FX };
 static struct {
@@ -37,9 +41,13 @@ static struct {
     int8_t map_fx;                               /* .. with this one playing */
     uint8_t fx_down, fx_lock;                    /* FX is down, 2: and has been used; the keys stay effects */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
+    uint8_t save_down;                           /* SAVE is down, 2: and has done it */
+    uint32_t save_ms, say_ms;
+    const char *say;                             /* what became of it */
     uint8_t sound[NPART];                        /* 1..: PUNTO_SOUND's; 0: none loaded yet */
 } pu = {.force = 1};
 
+#include "punto_save.c"
 static int punto_ui_melodee(void) { return boot_work.state || ui.uboot; }
 
 static void punto_ui_knob(uint32_t role, int32_t s, int16_t *v, const param_desc_t *d)
@@ -86,6 +94,7 @@ static PU_APART void punto_ui_input(void)
     }
     punto.arp_mask = 1u << panel.btn[B_ARP];
     punch_panel_mask = 1u << panel.btn[B_FX];
+    punto.sel_mask = 1u << panel.btn[B_SCL];
     midi_knobs_poll();
     pattern_poll();
     pressed = fm1_input_edges(0);
@@ -165,6 +174,16 @@ static PU_APART void punto_ui_input(void)
         pu.rec_down = 0;
     }
     if (fm1_ms - pu.rec_ms >= PU_DENY_MS) pu.deny = 0;
+    if ((pressed >> panel.btn[B_SAVE]) & 1u) { pu.save_down = 1; pu.save_ms = fm1_ms; pu.say = 0; }
+    if (pu.save_down == 1u && !((fm1_in.buttons >> panel.btn[B_SAVE]) & 1u)) { pu.say = "TIENI SAVE"; pu.say_ms = fm1_ms; }
+    if (!((fm1_in.buttons >> panel.btn[B_SAVE]) & 1u)) pu.save_down = 0;
+    else if (pu.save_down == 1u && fm1_ms - pu.save_ms >= PU_SAVE_MS) {
+        static const char *const SAY[] = {"SALVATO", "FERMA PER SALVARE", "NON SALVATO", "MEMORIA PIENA"};
+        pu.save_down = 2;
+        pu.say = SAY[punto_save()];
+        pu.say_ms = fm1_ms;
+    }
+    if (fm1_ms - pu.say_ms >= PU_SAY_MS) pu.say = 0;
     both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
     if (pressed & both) {
         int8_t *o = octave_control();
@@ -177,7 +196,7 @@ static PU_APART void punto_ui_input(void)
 static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song.sel].state : PT_PLAY; }
 static PU_APART void punto_ui_leds(void)
 {
-    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX};
+    static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE};
     static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_EDIT, B_FX};
     static uint8_t ready;
     uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -187,6 +206,8 @@ static PU_APART void punto_ui_leds(void)
     for (k = 0; k < NELEM(USED); k++) led_put(nb, panel.btn[USED[k]], 1);
     led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || (pu.deny && (fm1_ms / 100u) & 1u) || ((st == PT_COUNT || st == PT_WAIT) && blink));
     led_put(nl, panel.btn[B_ARP], punto_held() || (punto.cut && blink));
+    led_put(nl, panel.btn[B_SCL], punto_sel(song.sel));
+    led_put(nl, panel.btn[B_SAVE], pu.save_down != 0);
     led_put(nl, panel.btn[LED[punto_ui_page()]], 1);
     led_put(nl, panel.btn[B_PLAY], song.playing != 0);
     led_put(nl, panel.btn[B_OCTDN], o < 0);
@@ -378,6 +399,8 @@ static void punto_ui_frame(void)
         what = b;
     } else if (pu.kk == 1u) what = "KLEKINESS";
     else if (pu.kk) what = page == PU_CHAR ? h1_desc(&trk[sel], pu.kk - 1u)->label : FULL[page - PU_EDIT][pu.kk - 2u];
+    if (punto_sel(sel) && !pu.kk) what = "+1/4 TONO";
+    if (pu.save_down == 1u || pu.say) what = pu.say ? pu.say : "SALVO";
     if (all) {
         str_cpy(b, "CANCELLO TUTTO: ", sizeof b);
         fmt_int(b + 16, (int32_t)(clamp((int32_t)(PU_ALL_MS + 999u - (fm1_ms - pu.rec_ms)), 0, PU_ALL_MS) / 1000));
@@ -387,7 +410,7 @@ static void punto_ui_frame(void)
     cv_text(8, 1, TY_TX, what, PU_INK);
     if (pu.deny) punto_ui_lamp(PU_YELLOW);
     else if ((st == PT_REC || st == PT_DUB) && !pu.kk && (fm1_ms / 250u) & 1u) punto_ui_lamp(PU_RED);
-    if (song.playing && left && st != PT_WAIT && !all && pu.kk < 2u) {
+    if (song.playing && left && st != PT_WAIT && !all && !pu.say && pu.kk < 2u) {
         str_cpy(b, "PUNTO ", sizeof b);
         fmt_int(b + 6, (int32_t)left);
         cv_text_r(232, 1, TY_TX, b, PU_MID, PU_BG);

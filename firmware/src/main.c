@@ -300,6 +300,7 @@ static void fm1_main(void)
     glo_restore();                            /* CLK TUNE MIDI ROUT as last used, */
 #if MELODEE_PUNTO
     song.ntrk = NPART;                        /* Melodee's saved projects are neither loaded nor touched */
+    if (!bootguard.failed) (void)punto_load();
 #else
     project_boot();                           /* then the BOOT project or the template (theirs win, not CLK) */
 #endif
