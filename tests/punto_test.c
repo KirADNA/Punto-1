@@ -554,6 +554,37 @@ static int test_bars(void)
     request(PTQ_CLEAR_ALL); block(); song.sel = 0;
     return bad;
 }
+static int test_swing(void)
+{
+    int bad = 0, ok = 1;
+    static const uint8_t LEN[3][2] = {{8, 1}, {7, 1}, {7, 2}};
+    riff(120, 7, 1, 0, 1); request(PTQ_REC); note(62, 9.5, 9.7); note(64, 11.02, 11.3); request(PTQ_REC);      /* one between two beats, one on a beat */
+    until(14.1 + 14); punto.swing = 100; heard_n = 0; until(41.9);
+    bad += check("SWING: what is between the beats comes later, what is on them does not", heard_n == 5 && near(heard_at[0], 30.7) && near(heard_at[1], 32.02) && near(heard_at[2], 35.02) && near(heard_at[3], 37.7) && near(heard_at[4], 39.02));
+    until(42.1); request(PTQ_REC); while (punto.at != 7) block();
+    on(65); double struck = now8; while (punto.at != 8) block(); off(65); request(PTQ_REC); double rest = now8 - struck; punto.swing = 0;   /* (the short sixteenth: 0.3) */ heard_n = 0; until(55.9);
+    double one = 0, between = 0;
+    for (uint32_t h = 0; h < heard_n; h++) { if (heard_note[h] == 60) one = heard_at[h]; if (heard_note[h] == 65) between = heard_at[h]; }
+    ok = near(rest, 0.3) && near(between - one, 3.48);
+    bad += check(".. a note played with it is recorded without: swing off, it is straight", ok);
+    ok = 1;
+    for (uint32_t i = 0; i < 3; i++) {           /* the loops last as long as they did, from any swing */
+        punto.swing = 0; riff(120, LEN[i][0], LEN[i][1], 0, 1);
+        for (uint32_t sw = 0; sw <= 100; sw += 25) {
+            while (punto.at) block(); while (!punto.at) block(); while (punto.at) block();
+            punto.swing = (uint8_t)sw; double from = now8;
+            for (uint32_t r = 0; r < 20; r++) { while (!punto.at) block(); while (punto.at) block(); }
+            double err = now8 - from - 20.0 * LEN[i][0];
+            ok &= err < 0.02 && err > -0.02;
+        }
+    }
+    bad += check(".. the loops last as long as before: 8/8, 7/8, 7/16", ok);
+    punto.swing = 60; loop_rec(1, 5, 1); while (punto.loop[1].state != PT_PLAY) block();
+    for (uint32_t i = ok = 1; i < 30000; i++) { block(); ok &= together(); if (i % 5000 == 0) punto.swing = (uint8_t)(i / 300); }
+    bad += check(".. two loops stay together while it is turned", ok);
+    punto.swing = 0; request(PTQ_CLEAR_ALL); block(); song.sel = 0;
+    return bad;
+}
 static int test_soon(void)                      /* where a new loop begins */
 {
     int bad = 0, ok = 1;
@@ -700,7 +731,7 @@ static int test_klekiness(void)
 }
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_bars() + test_soon() + test_klek() + test_taglio() + test_hand() + test_klekiness();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_bars() + test_soon() + test_swing() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

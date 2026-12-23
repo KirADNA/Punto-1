@@ -1584,7 +1584,7 @@ static void events_block(uint32_t n)
             }
         }
         sync_units = int_clock_units(n - left);        /* (the clock out runs through a count-in) */
-        if(left) { uint32_t units = int_clock_units(left); seq_advance(units); sync_units += units; }
+        if(left) { uint32_t units = int_clock_units(left); seq_advance(punto_swing(units)); sync_units += units; }
     }
     midi_sync_out_block(sync_units);
     lfo_block_units = sync_units;

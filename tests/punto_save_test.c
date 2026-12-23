@@ -43,7 +43,7 @@ static void music(void)
     punto.loop[0].bars = 4; punto.loop[1].len = 13; punto.loop[1].div = 0;
     punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
     for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
-    punto.lead = 2; punto.storto = 1;
+    punto.lead = 2; punto.storto = 1; punto.swing = 35; punto_key = -5; punto.lights = 2;
     for (uint32_t i = 0; i < 3; i++) {
         track_t *t = &trk[N[i][0]];
         punto_quarter[N[i][0]][N[i][1]] = (uint8_t)N[i][2];
@@ -67,7 +67,7 @@ static int same(uint32_t bpm)
         psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
         trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&
         punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_EMPTY && punto.loop[2].state == PT_PLAY &&
-        punto.loop[0].len == 7 && punto.loop[0].beats == 7 && punto.loop[0].bars == 4 && punto.loop[2].bars == 1 && punto.lead == 2 && trk[0].p[P_SLEN] == 28 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 280;
+        punto.loop[0].len == 7 && punto.loop[0].beats == 7 && punto.loop[0].bars == 4 && punto.loop[2].bars == 1 && punto.lead == 2 && punto.swing == 35 && punto_key == -5 && punto.lights == 2 && trk[0].p[P_SLEN] == 28 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 280;
 }
 int main(void)
 {

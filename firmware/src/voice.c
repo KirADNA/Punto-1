@@ -366,7 +366,7 @@ static void voice_scale_pitch(const track_t *t, voice_t *v, uint32_t note)
     } else {
         v->pitch16 = (int32_t)note * 16;
 #if MELODEE_PUNTO
-        if ((uint32_t)(t - trk) < NPART) v->pitch16 += 8 * punto_quarter[t - trk][note & 127u];
+        if ((uint32_t)(t - trk) < NPART - 1u) v->pitch16 = clamp(v->pitch16 + 8 * punto_quarter[t - trk][note & 127u] + 16 * punto_key, 0, 2047);
 #endif
         v->scale_fine = 0;
     }

@@ -111,6 +111,28 @@ static void punto_tick(uint32_t n)
         klek_tick();
     }
 }
+/* SWING bends the clock itself: n units really passed -> how many the loops, Klek and a take go on by. The first of each
+ * two sixteenths since the Punto lasts longer, the second as much less. So every beat of an eighth or more is where it
+ * was, in any metre, and a note played with the swing is recorded where it belongs. */
+static uint32_t punto_swing(uint32_t n)
+{
+    uint32_t at = punto.at, frac = punto.frac, out = 0;
+    uint64_t left = (uint64_t)n * 250u + punto.swung;    /* in 250ths */
+    if (!song.playing || punto.starting || !punto.lcm || (!punto.swing && !punto.swung)) { punto.swung = 0; return n; }
+    for (;;) {
+        uint32_t alone = (punto.lcm & 1u) && at + 1u == punto.lcm, room = PT_TICK - frac;    /* (an odd one out: straight) */
+        uint32_t one = alone ? 250u : at & 1u ? 250u - punto.swing : 250u + punto.swing;
+        if (left < (uint64_t)room * one) {
+            out += (uint32_t)(left / one);
+            punto.swung = (uint32_t)(left % one);
+            return out;
+        }
+        left -= (uint64_t)room * one;
+        out += room;
+        frac = 0;
+        if (++at >= punto.lcm) at = 0;
+    }
+}
 static uint32_t punto_soon(uint32_t k)           /* sixteenths from now to where loop k can begin */
 {
     uint32_t n = punto_ticks(&trk[k]), from = PT_COUNT_BEATS * 4u, at = punto.at + from, to;

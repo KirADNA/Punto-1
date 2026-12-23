@@ -29,12 +29,15 @@ static struct {
     volatile uint8_t storto, turn;       /* STORTO asked for, and in force from the bar's start: how far his groups have moved, 0: as they are */
     volatile uint8_t mantra, drift;      /* MANTRA is on; bit a loop: it is not as recorded now (punto_mantra.c) */
     uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
+    volatile uint8_t swing;              /* 0..100: every other sixteenth later, 100 by two fifths of one (punto_swing) */
+    volatile uint8_t lights;             /* how much the keys and buttons glow, 0..2 */
+    uint32_t swung;                      /* what punto_swing has left over */
     volatile uint8_t klekiness;          /* 0..100 */
     uint8_t struck;                      /* a drum was struck by hand (drums are never held) */
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
     volatile uint32_t sel_mask;          /* .. and SEL: what the selected loop plays is a quarter tone higher */
     uint32_t frac;                       /* .. and clock units into this one */
-} punto = {.klekiness = 50, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
+} punto = {.klekiness = 50, .lights = 1, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
 static uint32_t punto_busy(void)
 {

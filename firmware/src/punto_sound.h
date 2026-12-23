@@ -31,6 +31,8 @@ static struct {
     uint8_t trim[NPART][NVOICE];                 /* the sound's level, from the attack: a sound going away keeps its own */
     int16_t rise[NPART][NVOICE];                 /* the attack, Q15 */
 } pvox __attribute__((section(".pool")));
+/* the key: semitones, -12..12, for all that the loops and the keyboard begin from now on; not Klek */
+static volatile int8_t punto_key;
 /* quarter tones above its key at which a track last began each note (SEL; a recorded note keeps its own) */
 static uint8_t punto_quarter[NPART][128] __attribute__((section(".pool")));
 /* Mantra (punto_mantra.c): what recorded note i plays instead of itself; 0: itself */

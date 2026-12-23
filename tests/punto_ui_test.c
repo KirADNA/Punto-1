@@ -68,6 +68,11 @@ int main(int argc, char **argv)
                   punto.loop[0].len == 8);
     p_tap(B_GLO); p_turn(EN_K4, -5);
     bad += pcheck("GLO: KNOB 4 the tempo", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
+    p_turn(EN_K1, 1); int glo = punto.lights == 2 && fm1_led_dim_mask[1] == 1; p_turn(EN_K1, -9); glo &= !punto.lights && fm1_led_dim_mask[1] == 7;
+    p_turn(EN_K2, 9); p_turn(EN_K3, 3); shot("1b_glo"); glo &= punto.swing > 0 && punto_key == 3;
+    p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
+    p_turn(EN_K2, -90); punto_key = 0; punto.lights = 1; glo &= !punto.swing;
+    bad += pcheck("GLO: KNOB 1 the lights, KNOB 2 the swing, KNOB 3 the key", glo);
     song.g[G_BPM] = 120;
     p_tap(B_SEQ); p_turn(EN_K4, -5);
     bad += pcheck(".. and no longer SEQ's", song.g[G_BPM] == 120);
@@ -75,11 +80,11 @@ int main(int argc, char **argv)
     bad += pcheck("KNOB 2 the beats, KNOB 3 what one lasts", punto.loop[0].len == 10 && punto.loop[0].div == 2);
     p_turn(EN_K3, -3); p_turn(EN_K3, 1); p_turn(EN_K2, -3);
     bad += pcheck(".. within their range", punto.loop[0].len == 7 && punto.loop[0].div == 1);
-    p_turn(EN_K1, 2); shot("2b_battute"); int bars = punto.loop[0].bars == 4 && punto_fit(0) == 4 && punto_ui_every(0) == 7;
-    p_turn(EN_K1, 5); bars &= punto.loop[0].bars == 8; p_turn(EN_K2, 5); shot("2c_massimo"); bars &= punto.loop[0].len == 8 && pu.say && !strcmp(pu.say, "MASSIMO 64 TEMPI");
-    p_turn(EN_K1, -9); bars &= punto.loop[0].bars == 1; p_turn(EN_K2, 2); p_turn(EN_K1, 3); bars &= punto.loop[0].len == 10 && punto.loop[0].bars == 4;
-    p_turn(EN_K1, -9); p_turn(EN_K2, -3); p_run(1600); p_frame();
-    bad += pcheck("KNOB 1 the bars, 1 2 4 8, up to 64 beats in all", bars && punto.loop[0].len == 7 && punto.loop[0].bars == 1 && !pu.say);
+    p_turn(EN_K4, 2); shot("2b_battute"); int bars = punto.loop[0].bars == 4 && punto_fit(0) == 4 && punto_ui_every(0) == 7;
+    p_turn(EN_K4, 5); bars &= punto.loop[0].bars == 8; p_turn(EN_K2, 5); shot("2c_massimo"); bars &= punto.loop[0].len == 8 && pu.say && !strcmp(pu.say, "MASSIMO 64 TEMPI");
+    p_turn(EN_K4, -9); bars &= punto.loop[0].bars == 1; p_turn(EN_K2, 2); p_turn(EN_K4, 3); bars &= punto.loop[0].len == 10 && punto.loop[0].bars == 4;
+    p_turn(EN_K4, -9); p_turn(EN_K2, -3); p_run(1600); p_frame();
+    bad += pcheck("KNOB 4 the bars, 1 2 4 8, up to 64 beats in all", bars && punto.loop[0].len == 7 && punto.loop[0].bars == 1 && !pu.say);
     p_tap(B_REC); shot("3_conto");
     bad += pcheck("REC: the count-in, large", punto.loop[0].state == PT_COUNT && cin_left == 4 && gray());
     p_run(2000); p_frame();
@@ -273,15 +278,15 @@ int main(int argc, char **argv)
     bad += pcheck("the longest loop fits", gray());
     /* bars: two loops, the padlock, the others' own */
     punto.req = PTQ_CLEAR_ALL; p_run(10); song.sel = 0; song.g[G_BPM] = 120;
-    punto.loop[0].len = 7; punto.loop[0].div = 1; p_tap(B_SEQ); p_turn(EN_K1, 2); p_tap(B_REC); p_run(10000); p_frame(); shot("j_sette_per_4");
+    punto.loop[0].len = 7; punto.loop[0].div = 1; p_tap(B_SEQ); p_turn(EN_K4, 2); p_tap(B_REC); p_run(10000); p_frame(); shot("j_sette_per_4");
     int follow = punto.loop[0].state == PT_PLAY && trk[0].p[P_SLEN] == 28 && punto_ui_bars_free();
     p_turn(EN_SELECT, 1); punto.loop[1].len = 5; punto.loop[1].div = 1; p_run(1600); p_frame(); shot("k_cinque");
     follow &= !punto_ui_bars_free() && punto_fit(1) == 4 && punto_ui_every(1) == 35;
-    p_turn(EN_K1, 1); shot("l_bloccate"); follow &= pu.say && !strcmp(pu.say, "BATTUTE BLOCCATE") && punto_fit(1) == 4;
+    p_turn(EN_K4, 1); shot("l_bloccate"); follow &= pu.say && !strcmp(pu.say, "BATTUTE BLOCCATE") && punto_fit(1) == 4;
     punto.loop[1].len = 11; punto.loop[1].div = 2; p_run(1600); p_frame(); shot("m_undici");
     punto.loop[1].len = 5; punto.loop[1].div = 1; p_tap(B_REC); p_run(16000); p_frame(); p_turn(EN_SELECT, -1); p_run(1600); p_frame(); shot("n_due_giri");
     follow &= punto.loop[1].state == PT_PLAY && punto.lcm == 280 && !punto_ui_bars_free() && gray();
-    p_turn(EN_K1, -2); follow &= punto.loop[0].bars == 4 && trk[0].p[P_SLEN] == 28; p_run(1600); p_tap(B_HOME); shot("o_home");
+    p_turn(EN_K4, -2); follow &= punto.loop[0].bars == 4 && trk[0].p[P_SLEN] == 28; p_run(1600); p_tap(B_HOME); shot("o_home");
     p_turn(EN_SELECT, 3); shot("p_klek"); p_turn(EN_SELECT, -2); song.g[G_BPM] = 80; punto.hand = 2; p_tap(B_SEQ); shot("q_a_mano_lungo"); song.sel = 2; punto.loop[2].len = 13; p_frame(); shot("r_lontano"); song.g[G_BPM] = 120;
     bad += pcheck("the first loop's bars; then a padlock, the others' follow", follow);
     return bad != 0;

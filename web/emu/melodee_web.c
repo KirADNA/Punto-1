@@ -94,6 +94,7 @@ EXPORT(web_led_buttons) uint32_t web_led_buttons(void)
         m |= led_lit(b) << b;
     return m;
 }
+EXPORT(web_glow) uint32_t web_glow(void) { return fm1_led_dim_mask[1]; }   /* the idle lights: 1 / (this + 1) */
 EXPORT(web_fb) uint16_t *web_fb(void) { return host_screen; }   /* RGB565, the panel's byte order */
 EXPORT(web_fb_gen) uint32_t web_fb_gen(void) { return fb_gen; }
 EXPORT(web_now) uint32_t web_now(void) { return now_ms; }

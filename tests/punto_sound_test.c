@@ -348,6 +348,24 @@ static int test_quarter(void)
     int bad = 0;
     char b[100];
     double lo = 9, hi = 0;
+    /* the key: every sound five semitones up, by the keyboard's own notes; not Klek */
+    int keyed = 1;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
+        static float was[FS];
+        double n = 0, e = 0, x = 0;
+        for (uint32_t q = 0; q < 2; q++) {
+            reset(ENGI_FM6); choose(t, k); song.sel = 0; punto_key = q ? 5 : 0; trk_all_off(&trk[0]); trk[0].nmono = trk[0].mono_note = 0;
+            memset(h1_more, 0, sizeof h1_more); for (uint32_t i = 0; i < NVOICE; i++) h1_more[0][i].rng = 1000;
+            memset(h1_part, 0, sizeof h1_part); h1_last[0] = 0; vage = 0;
+            run(0.1); npcm = 0; input_on(&trk[0], q ? 45 : 50, 100); run(1); input_off(&trk[0], q ? 45 : 50);
+            if (!q) memcpy(was, pcm, sizeof was);
+        }
+        for (uint32_t i = 0; i < FS / 2; i++) n += pcm[i] * pcm[i], e += was[i] * was[i], x += pcm[i] * was[i];
+        int off = cents(pcm, 50) - cents(was, 50);
+        if (x / sqrt(n * e) < 0.9 && (off > 5 || off < -5)) { keyed = 0; printf("  %s: %.2f, %d cents\n", PUNTO_SOUND[t][k].name, x / sqrt(n * e), off); }
+    }
+    punto_key = 0;
+    bad += check("the key: every sound is as if played so many keys higher", keyed);
     punto.sel_mask = 1u << 3;
     trk_all_off(&trk[0]); trk[0].nmono = trk[0].mono_note = 0;      /* (a low note still held would win) */
     for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
