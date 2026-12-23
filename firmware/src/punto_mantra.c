@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: Mantra (included by punto.c; audio ISR only).
  *
- * Mantra off, as at power-on, every loop goes round as it was recorded. On, a loop changes one small thing each time it
+ * Mantra off, as at power-on, every loop goes round as it was recorded. On, a loop changes one small thing (a bar) each time it
  * starts again, and keeps it: a note is silent, or an octave away, or trades places with the next. So the loops drift from
  * their riffs, each at its own pace, never by more than half of their notes (then those that changed change again),
  * and at the Punto they are all themselves again. Where the Punto comes too soon for that, with one loop or with two
@@ -95,7 +95,7 @@ static void punto_mantra(uint32_t n)
         for (k = 0; k < NLOOP; k++) {
             if (punto.loop[k].state < PT_PLAY || at % punto_ticks(&trk[k])) continue;
             if (home || !punto.mantra || punto.loop[k].state != PT_PLAY) mantra_home(k);
-            else mantra_change(k);
+            else for (uint32_t i = 0; i < punto.loop[k].bars; i++) mantra_change(k);    /* (one a bar) */
         }
     }
 }

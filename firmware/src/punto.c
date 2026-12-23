@@ -10,6 +10,10 @@
  * every loop is at punto.at modulo its own length. So that this stays true, a new loop begins at a Punto of those
  * already playing (WAIT); with the transport stopped, after a count-in, where all begin together.
  *
+ * A loop is 1, 2, 4 or 8 bars of its beats. The first one recorded has as many as the player likes. The others' follow
+ * from their beats (punto_fit), so that the Punto stays as near as those beats allow: as many bars as fit in the first
+ * loop without putting the Punto further off than a single one would. A loop has at most NSTEP beats in all.
+ *
  * A pattern step is one of the loop's beats. The number of beats can change later: what falls past a shorter end is
  * silent, not lost. What a beat lasts cannot (the notes' places are fractions of it). */
 #define PT_FL_HELD 32u                   /* recording_flags: a held note set aside while the take is sealed */
@@ -26,19 +30,55 @@ static uint32_t punto_note_pos(const track_t *t, uint32_t i)
 }
 
 /* ------------------------------------------------------------- the Punto --- */
+static uint32_t punto_first(void)                /* the loop that gives the metre (NLOOP: none) */
+{
+    uint32_t k;
+    for (k = 0; k < NLOOP && punto.loop[k].state < PT_REC; k++) ;
+    return k;
+}
 static uint32_t punto_ticks(const track_t *t)    /* a loop's length in sixteenths */
 {
     return (uint32_t)t->p[P_SLEN] * (punto_unit(t) / PT_TICK);
 }
-static void punto_lcm(void)                      /* the loops recorded, or being recorded, have changed */
+static uint32_t punto_meet(uint32_t m, uint32_t n)      /* the least common multiple; m 0: n */
+{
+    uint32_t a = n, b = m, r;
+    if (!m) return n;
+    while ((r = b % a) != 0) { b = a; a = r; }
+    return m / a * n;                            /* (at most 256 x 252 x 244 / 16) */
+}
+static uint32_t punto_others(uint32_t but)       /* from Punto to Punto without loop but; 0: there are no others */
 {
     uint32_t k, m = 0;
-    for (k = 0; k < NLOOP; k++) if (punto.loop[k].state >= PT_REC) {
-        uint32_t a = punto_ticks(&trk[k]), b = m, r;
-        if (!m) { m = a; continue; }
-        while ((r = b % a) != 0) { b = a; a = r; }
-        m = m / a * punto_ticks(&trk[k]);        /* (at most 256 x 252 x 244 / 16) */
+    for (k = 0; k < NLOOP; k++) if (k != but && punto.loop[k].state >= PT_REC) m = punto_meet(m, punto_ticks(&trk[k]));
+    return m;
+}
+static uint32_t punto_lead(void)                 /* NLOOP: nothing recorded */
+{
+    return punto.lead < NLOOP && punto.loop[punto.lead].state >= PT_REC ? punto.lead : punto_first();
+}
+/* the bars loop k has, or would have if it were recorded now */
+static uint32_t punto_fit(uint32_t k)
+{
+    const ploop_t *l = &punto.loop[k];
+    uint32_t lead = punto_lead(), len = (uint32_t)clamp(l->len, 1, NSTEP), one = len * (4u >> clamp(l->div, 0, 2)), n, all;
+    if (lead == NLOOP || lead == k) {
+        for (n = l->bars ? l->bars : 1u; n > 1u && len * n > NSTEP; n /= 2u) ;
+        return n;
     }
+    all = punto_meet(punto_others(k), one);
+    for (n = 8; n > 1u; n /= 2u) if (len * n <= NSTEP && one * n <= punto_ticks(&trk[lead]) && all % (one * n) == 0) break;
+    return n;
+}
+static int punto_alone(uint32_t k)               /* no other loop, not even waiting: k's bars can be chosen */
+{
+    for (uint32_t i = 0; i < NLOOP; i++) if (i != k && punto.loop[i].state != PT_EMPTY) return 0;
+    return 1;
+}
+static void punto_lcm(void)                      /* the loops recorded, or being recorded, have changed */
+{
+    uint32_t m = punto_others(NLOOP);
+    punto.lead = (uint8_t)punto_lead();
     punto.lcm = m;
     if (m) punto.at %= m;
 }
@@ -135,7 +175,8 @@ static void punto_wipe(uint32_t k)
     memset(t->step, 0, sizeof t->step);
     for (uint32_t i = 0; i < NSTEP; i++) t->step[i].time = ST_REST;
     t->p[P_SDIV] = (int16_t)clamp(l->div, 0, 2);
-    t->p[P_SLEN] = (int16_t)clamp(l->len, 1, NSTEP);
+    l->beats = (uint8_t)clamp(l->len, 1, NSTEP);
+    t->p[P_SLEN] = (int16_t)clamp(l->beats * clamp(l->bars, 1, 8), 1, NSTEP);
     t->p[P_SSWING] = song.g[G_SWING] = 0;
     t->p[P_RECQ] = 0;
     l->state = PT_EMPTY;
@@ -148,7 +189,11 @@ static void punto_wipe(uint32_t k)
 static void punto_request(uint32_t k, uint32_t req)
 {
     if (req == PTQ_CLEAR_ALL) {
-        for (k = 0; k < NLOOP; k++) punto_wipe(k);
+        uint32_t lead = punto_lead();
+        for (k = 0; k < NLOOP; k++) {
+            if (lead < NLOOP && k != lead) punto.loop[k].bars = 1;
+            punto_wipe(k);
+        }
         return;
     }
     if (k >= NLOOP) {                            /* Klek: nothing to record or to clear */
@@ -159,11 +204,13 @@ static void punto_request(uint32_t k, uint32_t req)
     track_t *t = &trk[k];
     uint32_t st = l->state;
     if (req == PTQ_CLEAR || st == PT_COUNT || st == PT_WAIT) {   /* (any button before the start: never mind) */
+        if (punto_lead() < NLOOP && punto_lead() != k) l->bars = 1;     /* (they were not chosen) */
         punto_wipe(k);
     } else if (req == PTQ_PLAY) {                /* start / stop, all of them; the loops stay */
         if (st == PT_REC || st == PT_DUB) punto_disarm(k);
         if (punto.lcm) transport_req = song.playing ? 2 : 1;
     } else if (st == PT_EMPTY) {
+        l->bars = (uint8_t)punto_fit(k);
         punto_wipe(k);
         if (song.playing) {                      /* the others go round: begin where they do, all together */
             punto.met = 0;
@@ -201,7 +248,6 @@ static void punto_block(void)
     for (k = 0; k < NLOOP; k++) {
         ploop_t *l = &punto.loop[k];
         track_t *t = &trk[k];
-        uint32_t n = (uint32_t)clamp(l->len, 1, NSTEP);
         if (l->state == PT_COUNT && song.playing) {
             l->state = PT_REC;
             punto.last = 0;
@@ -226,8 +272,11 @@ static void punto_block(void)
             punto.last = pos;
         } else if (l->state == PT_DUB && (!song.playing || song.sel != k))   /* (stopped, or on to another track) */ {
             punto_disarm(k);
-        } else if (l->state == PT_PLAY && n != (uint32_t)t->p[P_SLEN]) {
-            t->p[P_SLEN] = (int16_t)n;
+        } else if (l->state == PT_PLAY && (l->len != l->beats || (uint32_t)l->beats * l->bars != (uint32_t)t->p[P_SLEN])) {
+            l->len = (uint8_t)clamp(l->len, 1, NSTEP);
+            l->bars = (uint8_t)punto_fit(k);
+            l->beats = l->len;
+            t->p[P_SLEN] = (int16_t)((uint32_t)l->beats * l->bars);
             punto_lcm();
             punto_align(t);
         }

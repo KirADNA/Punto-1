@@ -28,7 +28,7 @@ static void off_and_on(void)                     /* the power goes, and is back 
     recording_reset(); memset(drum_patch, 0, sizeof drum_patch); memset(&pu, 0, sizeof pu); memcpy(&psnd, &clean, sizeof psnd);
     memset(punto_quarter, 0, sizeof punto_quarter);
     memset(&punto, 0, sizeof punto); punto.klekiness = 50;
-    for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 8, punto.loop[k].div = 1;
+    for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 8, punto.loop[k].div = 1, punto.loop[k].bars = 1;
     song.ntrk = NPART; proj_cur = PROJ_NO_SLOT; proj_name[0] = 0;
     persist_boot();
 }
@@ -40,9 +40,10 @@ static void music(void)
     pick(0, 4); pick(1, 1); pick(2, 5); pick(KLEK, 2);
     trk[0].p[P_E1] = 81; psnd.v[2][PS_REVERB] = 66; psnd.v[1][PS_CUT] = 40; psnd.m[PM_TIME] = 2;
     trk[1].p[P_LEVEL] = 77;
-    punto.loop[1].len = 13; punto.loop[1].div = 0;
+    punto.loop[0].bars = 4; punto.loop[1].len = 13; punto.loop[1].div = 0;
     punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
     for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
+    punto.lead = 2;
     for (uint32_t i = 0; i < 3; i++) {
         track_t *t = &trk[N[i][0]];
         punto_quarter[N[i][0]][N[i][1]] = (uint8_t)N[i][2];
@@ -66,7 +67,7 @@ static int same(uint32_t bpm)
         psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
         trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&
         punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_EMPTY && punto.loop[2].state == PT_PLAY &&
-        punto.loop[0].len == 7 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 70;
+        punto.loop[0].len == 7 && punto.loop[0].beats == 7 && punto.loop[0].bars == 4 && punto.loop[2].bars == 1 && punto.lead == 2 && trk[0].p[P_SLEN] == 28 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 280;
 }
 int main(void)
 {
@@ -84,7 +85,7 @@ int main(void)
     off_and_on(); int back = punto_load();
     bad += scheck("power-on: loops, quarter tones, sounds, kit, effects, lengths, Klekiness", back && same(97));
     seq_start(); run_until(4); int plays = song.playing && punto.klek; run_until(8);
-    bad += scheck(".. and PLAY plays them", plays && punto.lcm == 70); seq_stop(); hush();
+    bad += scheck(".. and PLAY plays them", plays && punto.lcm == 280); seq_stop(); hush();
     /* the power goes in the middle of a save, at every kind of place */
     int whole = 1; uint32_t olds = 0, news = 0;
     for (int f = 0; f < 200; f += f < 8 ? 1 : 13) {

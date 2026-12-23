@@ -395,6 +395,7 @@ static int test_storto(void)
     punto.storto = 0; song.sel = 0; request(PTQ_CLEAR_ALL); block();
     return bad;
 }
+static uint32_t heard_of_(uint32_t n) { uint32_t c = 0; for (uint32_t h = 0; h < heard_n; h++) c += heard_note[h] == n; return c; }
 static uint32_t drifted(uint32_t k)              /* loop k's notes that are not as recorded */
 {
     uint32_t n = 0;
@@ -484,6 +485,58 @@ static int test_mantra(void)
     for (uint32_t h = ok = 0; h < heard_n; h++) ok |= heard_note[h] == 60 ? 1 : heard_note[h] == 48 || heard_note[h] == 72 ? 2 : 4;
     bad += check("a loop of one note: an octave away, never gone", ok == 3 && heard_n == 23);
     punto.mantra = 0; request(PTQ_CLEAR_ALL); block();
+    return bad;
+}
+static uint32_t brute(uint32_t a, uint32_t b) { uint32_t m = a; while (m % b) m += a; return m; }
+static int test_bars(void)
+{
+    static const uint8_t WANT[][4] = {{7, 1, 4, 28}, {8, 1, 1, 56}, {3, 0, 2, 84}, {5, 1, 4, 140}, {7, 2, 8, 28}};   /* beats, div, bars, eighths to the Punto */
+    int bad = 0, ok = 1;
+    song.sel = 0; punto.loop[0].bars = 4; fresh(120, 7, 1); zero(); note(60, 0.02, 0.4); note(62, 21.02, 21.4); until(27.9);
+    ok = punto.loop[0].state == PT_REC; until(28.1);
+    bad += check("7/8 x4: the take closes after four bars, and goes round so", ok && punto.loop[0].state == PT_PLAY && trk[0].p[P_SLEN] == 28 && punto.lcm == 56 && punto_lead() == 0);
+    heard_n = 0; until(83.9);
+    bad += check(".. its notes each in their own bar", heard_n == 3 && heard_note[0] == 62 && near(heard_at[0], 49.02) && heard_note[1] == 60 && near(heard_at[1], 56.02) && heard_note[2] == 62 && near(heard_at[2], 77.02));
+    bad += check(".. Klek counts 2+2+3 in every bar", drums_are("k-h-k-h-s-h-h-k-h-k-h-s-h-h-k-h-k-h-s-h-h-k-h-k-h-s-h-h-"));
+    for (uint32_t i = ok = 1; i <= NELEM(WANT); i++) {
+        const uint8_t *w = WANT[i - 1];
+        punto.loop[1].len = w[0]; punto.loop[1].div = w[1];
+        ok &= punto_fit(1) == w[2] && punto_meet(punto_others(1), w[0] * w[2] * (4u >> w[1])) == 2u * w[3];
+    }
+    bad += check("the others' bars follow: 7/8 4, 4/4 1, 3/4 2, 5/8 4, 7/16 8", ok);
+    ok = !punto_alone(1) && punto_alone(0);
+    loop_rec(1, 5, 1); block(); ok &= !punto_alone(0); while (punto.loop[1].state != PT_PLAY) block();
+    bad += check("5/8 recorded with it: four bars, the Punto at 140 eighths, the first loop's bars locked", ok && trk[1].p[P_SLEN] == 20 && punto.loop[1].bars == 4 && punto.lcm == 280 && together());
+    punto.loop[1].len = 8; block(); block();
+    bad += check(".. its beats changed: other bars, still together", trk[1].p[P_SLEN] == 8 && punto.loop[1].bars == 1 && punto.lcm == 112 && together());
+    song.sel = 1; request(PTQ_CLEAR); block();
+    bad += check(".. cleared: the first loop's bars can be chosen again, and it goes on", punto_alone(0) && song.playing && punto.loop[1].bars == 1 && punto.lcm == 56);
+    punto.loop[0].bars = 2; block(); block(); ok = trk[0].p[P_SLEN] == 14 && punto.lcm == 28; punto.loop[0].bars = 4; block(); block();
+    heard_n = 0; while (punto.at) block(); while (!punto.at) block(); while (punto.at) block(); block();
+    bad += check(".. fewer bars and more again: nothing is lost", ok && trk[0].p[P_SLEN] == 28 && heard_of_(62) >= 1 && heard_of_(60) >= 1 && together());
+    loop_rec(1, 3, 0); while (punto.loop[1].state != PT_PLAY) block();
+    song.sel = 0; request(PTQ_CLEAR); block();
+    bad += check("the first loop cleared: the one that is left can choose", punto_lead() == 1 && punto_alone(1) && punto.loop[1].bars == 2 && punto.lcm == 24);
+    request(PTQ_CLEAR_ALL); block();
+
+    /* every pair of bars: no more than 64 beats, no longer than the first loop, and the Punto as near as one bar would have it */
+    ok = 1;
+    for (uint32_t d0 = 0; d0 < 3; d0++) for (uint32_t n0 = 1; n0 <= 64; n0 += 1 + n0 / 9) for (uint32_t b0 = 1; b0 <= 8; b0 *= 2) {
+        if (n0 * b0 > 64) continue;
+        punto.loop[0].len = (uint8_t)n0; punto.loop[0].div = (uint8_t)d0; punto.loop[0].bars = (uint8_t)b0; punto_wipe(0); punto.loop[0].state = PT_PLAY; punto_lcm();
+        uint32_t t0 = n0 * b0 * (4u >> d0);
+        ok &= punto.lcm == t0;
+        for (uint32_t d1 = 0; d1 < 3; d1++) for (uint32_t n1 = 1; n1 <= 64; n1++) {
+            uint32_t one = n1 * (4u >> d1), b, more;
+            punto.loop[1].len = (uint8_t)n1; punto.loop[1].div = (uint8_t)d1;
+            b = punto_fit(1); more = 2 * b;
+            ok &= (b == 1 || (n1 * b <= 64 && one * b <= t0)) && brute(t0, one * b) == brute(t0, one);
+            for (; more <= 8; more *= 2) ok &= n1 * more > 64 || one * more > t0 || brute(t0, one * more) != brute(t0, one);
+        }
+    }
+    bad += check("any two lengths: the most bars that fit and leave the Punto where one would put it", ok);
+    for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].bars = 1;
+    request(PTQ_CLEAR_ALL); block(); song.sel = 0;
     return bad;
 }
 static uint32_t heard_of(uint32_t lo, uint32_t hi) { uint32_t n = 0; for (uint32_t h = 0; h < heard_n; h++) n += heard_note[h] >= lo && heard_note[h] <= hi; return n; }
@@ -606,7 +659,7 @@ static int test_klekiness(void)
 }
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_klek() + test_taglio() + test_hand() + test_klekiness();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_bars() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

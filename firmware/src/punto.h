@@ -10,11 +10,14 @@ enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL };
 #define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
 typedef struct {
     volatile uint8_t state;
-    volatile uint8_t len, div;           /* the length asked for: len beats of 1/4, 1/8 or 1/16 (div 0..2, DIV_DEN) */
+    volatile uint8_t len, div;           /* the bar asked for: len beats of 1/4, 1/8 or 1/16 (div 0..2, DIV_DEN) */
+    volatile uint8_t bars;               /* 1, 2, 4 or 8 of them; the player's for the leading loop, else punto_fit's */
+    volatile uint8_t beats;              /* len as it is in force */
 } ploop_t;
 static struct {
     ploop_t loop[NLOOP];
     volatile uint8_t req;                /* PTQ_*, for the selected loop, from the UI; the audio ISR takes it */
+    volatile uint8_t lead;               /* the loop recorded first, of those there are: its bars were chosen (punto_lead) */
     uint8_t starting, met;               /* the next advance is the zero of all; the loops met since the last block */
     uint32_t last;                       /* the take's place at the last block (clock units) */
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
@@ -30,7 +33,7 @@ static struct {
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
     volatile uint32_t sel_mask;          /* .. and SEL: what the selected loop plays is a quarter tone higher */
     uint32_t frac;                       /* .. and clock units into this one */
-} punto = {.klekiness = 50, .loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
+} punto = {.klekiness = 50, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
 static uint32_t punto_busy(void)
 {

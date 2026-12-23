@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: Klek, the drummer, and the Taglio (included by punto.c; audio ISR only).
  *
- * Nobody programs Klek: he counts the first loop, in groups of two and three (7/8 is 2+2+3), kick on the first beat of
+ * Nobody programs Klek: he counts the first loop, bar by bar, in groups of two and three (7/8 is 2+2+3), kick on the first beat of
  * the group and snare on every other one, a hat on every beat. With two loops or more he plays into the Punto over its
  * last quarter and marks it. He comes in once a loop has closed; at volume 0 he is not there.
  * KLEKINESS: 0 the groups' kicks alone; 50 plain time; 100 all he has. Nothing enters at once: each part comes in over
@@ -9,17 +9,10 @@
  * roll, hats; doubled hats and a longer roll, ghost notes, more kicks, fills at the end of the first loop's rounds.
  *
  * The Taglio, while ARP is held, leaves the first loop alone. The others go on silently. After it they come back one at
- * a time, each at a start of the first loop: Klek at the next one, then a loop where it starts together with the first.
+ * a time, each at a start of the first loop: Klek at its next bar, then a loop where it starts together with the first.
  *
  * Playing by hand: a key on a track that is going round silences its loop (or Klek), which goes on unheard and is back
- * at its own next start at which no key is down. Not while recording. */
-static uint32_t punto_first(void)                /* the loop that gives the metre (NLOOP: none) */
-{
-    uint32_t k;
-    for (k = 0; k < NLOOP && punto.loop[k].state < PT_REC; k++) ;
-    return k;
-}
-
+ * at its own next start (Klek: the next bar) at which no key is down. Not while recording. */
 /* ---------------------------------------------------------------- Klek --- */
 enum { KK_KICK = 36, KK_SNARE = 38, KK_TOM = 45, KK_HAT = 42, KK_OPEN = 46, KK_CRASH = 49 };
 static uint8_t klek_on[4], klek_n, klek_fill;    /* struck at the last sixteenth; filling up to the round's end */
@@ -88,16 +81,17 @@ static void klek_let_go(void)
 }
 static void klek_tick(void)                      /* punto.at has just begun */
 {
-    uint32_t f = punto_first(), n, div, beat, at, b, j, m, in = 0, left, more, roll;
+    uint32_t f = punto_first(), n, div, beat, at, b, j, m, round, in = 0, left, more, roll;
     uint8_t g[KG_MAX];
     int32_t kk = punto.klekiness;
     klek_let_go();
     if (!punto.at) punto.turn = punto.storto ? (uint8_t)(punto.turn % 252u + 1u) : 0;   /* (at the Punto only) */
     if (f == NLOOP || !punto.klek || ((punto.cut | punto.hand) >> KLEK) & 1u) return;
-    n = (uint32_t)trk[f].p[P_SLEN]; div = (uint32_t)trk[f].p[P_SDIV];
+    n = punto.loop[f].beats; div = (uint32_t)trk[f].p[P_SDIV];
     beat = 4u >> div;                            /* a beat in sixteenths */
     at = punto.at % (n * beat);
-    more = punto.lcm > n * beat;                 /* the Punto is not just this loop's start */
+    round = punto_ticks(&trk[f]);                /* (all its bars) */
+    more = punto.lcm > round;                 /* the Punto is not just this loop's start */
     left = punto.lcm - punto.at;
     m = klek_groups(n, div, punto.turn, g);
     for (b = j = 0; j < m; b += g[j++]) {        /* the group this sixteenth is in */
@@ -119,8 +113,8 @@ static void klek_tick(void)                      /* punto.at has just begun */
         if (snare) klek_part(KK_SNARE, 108, 0, 35);
         else klek_hit(KK_KICK, j ? 100 : 120);
     }
-    left = n * beat - at;                        /* the end of the round */
-    if (left == 4u) klek_fill = n * beat >= 8u && klek_may(kk - 65);
+    left = round - punto.at % round;                      /* the end of the round */
+    if (left == 4u) klek_fill = round >= 8u && klek_may(kk - 65);
     if (left > 4u) klek_fill = 0;
     if (klek_fill) {
         if (in) klek_hit(left & 1u ? KK_TOM : KK_SNARE, 100);
@@ -133,6 +127,7 @@ static void klek_tick(void)                      /* punto.at has just begun */
 }
 
 /* -------------------------------------------------------------- Taglio --- */
+static uint32_t punto_bar(uint32_t k) { return punto.loop[k].beats * (punto_unit(&trk[k]) / PT_TICK); }  /* sixteenths */
 static int punto_held(void) { return (fm1_in.buttons & punto.arp_mask) != 0; }
 static void punto_silence(uint32_t k)            /* track k's own notes end now; the ones under a finger go on */
 {
@@ -189,10 +184,11 @@ static void punto_return(uint32_t n)
     for (at = punto.at, passed = punto.frac + n; passed >= PT_TICK; passed -= PT_TICK) {
         ++at;
         for (k = 0; k <= KLEK; k++)
-            if ((punto.hand >> k) & 1u && !punto_keys(k) && at % punto_ticks(&trk[k == KLEK ? f : k]) == 0)
+            if ((punto.hand >> k) & 1u && !punto_keys(k) && at % (k == KLEK ? punto_bar(f) : punto_ticks(&trk[k])) == 0)
                 punto.hand &= (uint8_t)~(1u << k);
-        if (punto_held() || at % punto_ticks(&trk[f])) continue;
+        if (punto_held() || at % punto_bar(f)) continue;
         if ((punto.cut >> KLEK) & 1u) { punto.cut &= (uint8_t)~(1u << KLEK); continue; }
+        if (at % punto_ticks(&trk[f])) continue;
         for (k = 0; k < NLOOP; k++)
             if ((punto.cut >> k) & 1u && at % punto_ticks(&trk[k]) == 0) { punto.cut &= (uint8_t)~(1u << k); break; }
     }

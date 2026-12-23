@@ -12,8 +12,9 @@
  *   LFO     Storto on, off: from the next Punto Klek's groups move, at each Punto (klek_groups)
  *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
- *   SEQ     KNOB 2 the selected loop's beats, 1..64 (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
- *           (only while the loop is empty)
+ *   SEQ     KNOB 1 the bars, 1 2 4 8, while there is no other loop; then a padlock: the others' follow (punto_fit)
+ *           KNOB 2 the selected loop's beats a bar (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
+ *           (only while the loop is empty). At the top: how often the Punto comes, or would with this loop
  *   GLO     KNOB 4 the tempo
  *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
  *           attack, release; again: fuzz, delay, reverb, chorus
@@ -51,6 +52,11 @@ static struct {
 
 #include "punto_save.c"
 static int punto_ui_melodee(void) { return boot_work.state || ui.uboot; }
+static const char *const PU_BEAT[] = {"1/4", "1/8", "1/16"};
+static int punto_ui_bars_free(void)              /* the selected loop's bars can be chosen now */
+{
+    return song.sel < NLOOP && punto_alone(song.sel) && (punto.loop[song.sel].state == PT_EMPTY || punto.loop[song.sel].state == PT_PLAY);
+}
 
 static void punto_ui_knob(uint32_t role, int32_t s, int16_t *v, const param_desc_t *d)
 {
@@ -154,8 +160,23 @@ static PU_APART void punto_ui_input(void)
         punto_ui_knob(EN_K4, s[EN_K4], &song.g[G_BPM], &GP[G_BPM]);
     } else if (song.sel < NLOOP) {
         l = &punto.loop[song.sel];
-        if (s[EN_K2] && (l->state == PT_EMPTY || l->state == PT_PLAY))
-            l->len = (uint8_t)clamp((int32_t)l->len + accel(EN_K2, s[EN_K2], NSTEP - 1), 1, NSTEP);
+        if (s[EN_K1]) {
+            int32_t n = l->bars, step = s[EN_K1];
+            if (!punto_ui_bars_free()) pu.say = "BATTUTE BLOCCATE", pu.say_ms = fm1_ms;
+            else {
+                for (; step > 0 && n < 8; step--) n *= 2;
+                for (; step < 0 && n > 1; step++) n /= 2;
+                while (n > 1 && n * l->len > (int32_t)NSTEP) { n /= 2; pu.say = "MASSIMO 64 TEMPI"; pu.say_ms = fm1_ms; }
+                l->bars = (uint8_t)n;
+            }
+        }
+        if (s[EN_K2] && (l->state == PT_EMPTY || l->state == PT_PLAY)) {
+            /* the bars the player chose stay; the ones that follow follow */
+            int32_t most = punto_lead() == NLOOP || punto_lead() == song.sel ? (int32_t)NSTEP / clamp(l->bars, 1, 8) : (int32_t)NSTEP;
+            int32_t n = l->len + accel(EN_K2, s[EN_K2], NSTEP - 1);
+            if (n > most && most < (int32_t)NSTEP) pu.say = "MASSIMO 64 TEMPI", pu.say_ms = fm1_ms;
+            l->len = (uint8_t)clamp(n, 1, most);
+        }
         if (s[EN_K3] && l->state == PT_EMPTY)
             l->div = (uint8_t)clamp((int32_t)l->div + s[EN_K3], 0, 2);
     }
@@ -238,7 +259,6 @@ static PU_APART void punto_ui_leds(void)
     }
 }
 
-static const char *const PU_BEAT[] = {"1/4", "1/8", "1/16"};
 static void punto_ui_len(char *b, const ploop_t *l)      /* "7/8" */
 {
     fmt_int(b, l->len);
@@ -251,7 +271,15 @@ static uint32_t punto_ui_left(void)              /* quarters to the Punto, begun
     return m > at ? (m - at + 3u) / 4u : 0u;
 }
 
-/* a track's line: its number, its length, its beats, and where it is. All the large dots at the left: the Punto.
+static uint32_t punto_ui_every(uint32_t k)       /* seconds from Punto to Punto, with loop k as it is set */
+{
+    const ploop_t *l = &punto.loop[k];
+    uint32_t m = l->state == PT_EMPTY ? punto_meet(punto_others(k), l->len * punto_fit(k) * (4u >> l->div)) : punto.lcm;
+    return (m * 15u + (uint32_t)song.g[G_BPM] / 2u) / (uint32_t)song.g[G_BPM];
+}
+
+/* a track's line: its number, its length, its beats, and where it is; under them its bars, if it has more than one.
+ * All the large dots at the left, in the first bar: the Punto.
  * Klek's (K) is the first loop's, with his groups */
 static void punto_ui_track(uint32_t k)
 {
@@ -269,13 +297,15 @@ static void punto_ui_track(uint32_t k)
     else str_cpy(b, k == KLEK ? "attende" : "vuoto", sizeof b);
     cv_text(32, 3, TY_LB, b, ink);
     if (on) {
-        uint32_t n = (uint32_t)trk[f].p[P_SLEN], at = trk[f].seq_idx;
+        uint32_t n = (uint32_t)clamp(punto.loop[f].beats, 1, NSTEP), at = trk[f].seq_idx % n, bars = (uint32_t)trk[f].p[P_SLEN] / n, bar = trk[f].seq_idx / n;
+        for (i = 0; bars > 1u && i < bars; i++)
+            cv_rect(88 + (int32_t)(i * 144u / bars), 21, (int32_t)(144u / bars) - 3, 2, song.playing && i == bar ? ink : PU_LOW);
         if (n > 24u) cv_rect(92, 11, 138, 2, PU_LOW);           /* (too many for dots) */
         else {
             for (i = 0; i < n; i++) cv_disc(92 + (int32_t)(i * 138u / n), 12, 5, PU_MID, 0);
             if (k == KLEK) {
                 uint32_t m = klek_groups(n, (uint32_t)trk[f].p[P_SDIV], punto.turn, group), at16 = 0;
-                for (i = 0; i < m; at16 += group[i++]) cv_disc(92 + (int32_t)(at16 * 138u / punto_ticks(&trk[f])), 12, 9, PU_MID, 0);
+                for (i = 0; i < m; at16 += group[i++]) cv_disc(92 + (int32_t)(at16 * 138u / (n * (4u >> trk[f].p[P_SDIV]))), 12, 9, PU_MID, 0);
             }
         }
         if (song.playing && at < n) cv_disc(92 + (int32_t)(at * 138u / n), 12, 13, ink, cut);   /* (cut: a ring) */
@@ -289,7 +319,7 @@ static void punto_ui_groups(char *b)             /* Klek's count of the first lo
     char *p = b;
     str_cpy(b, "KLEK", 5);
     if (f == NLOOP) return;
-    m = klek_groups((uint32_t)trk[f].p[P_SLEN], (uint32_t)trk[f].p[P_SDIV], punto.turn, g);
+    m = klek_groups((uint32_t)clamp(punto.loop[f].beats, 1, NSTEP), (uint32_t)trk[f].p[P_SDIV], punto.turn, g);
     if (m > 5u) return;
     unit = 4u >> trk[f].p[P_SDIV];
     for (i = 0; i < m; i++) if (g[i] % unit) unit = 2;               /* (quarters, turned: in eighths) */
@@ -388,11 +418,11 @@ static void punto_ui_apart(const param_desc_t *d, int32_t at[4])
 static void punto_ui_frame(void)
 {
     static const char *const NAME[] = {"VUOTO", "CONTO", "ATTENDO", "REGISTRO", "SUONA", "AGGIUNGO"};
-    static const char *const LABEL[7][4] = {{"VOL 1", "VOL 2", "VOL 3", "KLEK"}, {"", "TEMPI", "DURATA", ""}, {"", "", "", "BPM"}, {"", "", "", ""},
+    static const char *const LABEL[7][4] = {{"VOL 1", "VOL 2", "VOL 3", "KLEK"}, {"BATTUTE", "TEMPI", "DURATA", ""}, {"", "", "", "BPM"}, {"", "", "", ""},
         {"FILTRO", "RISO", "ATT", "RIL"}, {"FUZZ", "DELAY", "REVERB", "CHOR"}, {"DELAY", "RIPETE", "REVERB", "TONO"}};
     static const char *const FULL[3][4] = {{"FILTRO", "RISONANZA", "ATTACCO", "RILASCIO"}, {"FUZZ", "DELAY", "REVERB", "CHORUS"},
         {"TEMPO DELAY", "RIPETIZIONI", "AMBIENTE", "TONO REVERB"}};
-    static const uint8_t AT[7][4] = {{30, 90, 150, 210}, {24, 82, 158, 214}, {30, 90, 150, 210}, {30, 90, 150, 210}, {30, 90, 150, 210}, {26, 84, 148, 211}, {26, 86, 152, 212}};
+    static const uint8_t AT[7][4] = {{30, 90, 150, 210}, {44, 122, 190, 226}, {30, 90, 150, 210}, {30, 90, 150, 210}, {30, 90, 150, 210}, {26, 84, 148, 211}, {26, 86, 152, 212}};
     uint32_t sel = song.sel, st = punto_ui_state(), k, left = punto_ui_left(), klek = sel == KLEK, page = punto_ui_page();
     int32_t bar = -1;
     uint32_t count = st == PT_COUNT ? cin_left : st == PT_WAIT ? left : 0u, all = pu.rec_down == 2u && punto_first() < NLOOP;
@@ -429,7 +459,18 @@ static void punto_ui_frame(void)
     cv_text(8, 1, TY_TX, what, PU_INK);
     if (pu.deny) punto_ui_lamp(PU_YELLOW);
     else if ((st == PT_REC || st == PT_DUB) && !pu.kk && (fm1_ms / 250u) & 1u) punto_ui_lamp(PU_RED);
-    if (song.playing && left && st != PT_WAIT && !all && !pu.say && pu.kk < 2u) {
+    if (page == PU_SEQ && !klek && (st == PT_EMPTY || st == PT_PLAY) && !all && !pu.say && pu.kk != 1u && pu.kk != PU_SOUND && !punto_sel(sel) && pu.save_down != 1u) {
+        uint32_t s = punto_ui_every(sel);        /* before it is recorded: what this length does to the Punto */
+        str_cpy(b, "PUNTO OGNI ", sizeof b);
+        if (s < 60u) { fmt_int(b + 11, (int32_t)s); str_cpy(b + str_len(b), "s", 2); }
+        else {
+            fmt_int(b + 11, (int32_t)(s / 60u));
+            str_cpy(b + str_len(b), s % 60u < 10u ? ":0" : ":", 3);
+            fmt_int(b + str_len(b), (int32_t)(s % 60u));
+        }
+        /* (a long state and minutes: without the first word) */
+        cv_text_r(232, 3, TY_LB, b + (text_w(TY_TX, what) + text_w(TY_LB, b) > 218 ? 6 : 0), PU_MID, PU_BG);
+    } else if (song.playing && left && st != PT_WAIT && !all && !pu.say && pu.kk < 2u) {
         str_cpy(b, "PUNTO ", sizeof b);
         fmt_int(b + 6, (int32_t)left);
         cv_text_r(232, 1, TY_TX, b, PU_MID, PU_BG);
@@ -442,10 +483,14 @@ static void punto_ui_frame(void)
     else if (pu.kk) bar = punto_ui_value(page, pu.kk - 2u, b);
     else if (count) fmt_int(b, (int32_t)count);
     else if (klek) punto_ui_groups(b);
-    else punto_ui_len(b, l);
+    else {
+        k = st == PT_EMPTY ? punto_fit(sel) : l->bars;
+        punto_ui_len(b, l);
+        if (k > 1u) { str_cpy(b + str_len(b), " x", 3); fmt_int(b + str_len(b), (int32_t)k); }
+    }
     cv_begin(240, 60, PU_BG);
     {
-        const aafont_t *f = pu.kk != PU_SOUND || text_w(TY_HR, b) <= 228 ? TY_HR : text_w(TY_VL, b) <= 228 ? TY_VL : TY_TX;
+        const aafont_t *f = text_w(TY_HR, b) <= 228 ? TY_HR : text_w(TY_VL, b) <= 228 ? TY_VL : TY_TX;
         cv_text_c(120, f == TY_HR ? 4 : f == TY_VL ? 14 : 18, f, b, PU_INK, PU_BG);
     }
     if (bar >= 0) {
@@ -463,6 +508,7 @@ static void punto_ui_frame(void)
     else if (page == PU_GLO)
         fmt_int(v[3], song.g[G_BPM]);
     else {
+        fmt_int(v[0], (int32_t)(st == PT_EMPTY ? punto_fit(sel) : l->bars));
         fmt_int(v[1], l->len);
         str_cpy(v[2], PU_BEAT[l->div], 8);
     }
@@ -475,9 +521,14 @@ static void punto_ui_frame(void)
         for (k = 0; k < 4u; k++) at[k] = AT[page][k];
         if (page == PU_CHAR) punto_ui_apart(h1_desc(&trk[sel], 1), at);
         for (k = 0; k < 4u; k++) {
-            int off = page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY));
+            int lock = page == PU_SEQ && !k && !punto_ui_bars_free(), off = lock || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY)));
             cv_text_c(at[k], 4, TY_LB, page == PU_CHAR ? h1_desc(&trk[sel], k + 1u)->label : LABEL[page][k], PU_MID, PU_BG);
-            cv_text_c(at[k], 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
+            cv_text_c(at[k] - (lock ? 7 : 0), 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
+            if (lock) {                          /* a padlock */
+                cv_rect(at[k] + 5, 22, 7, 7, PU_INK);
+                cv_rect(at[k] + 7, 24, 3, 5, PU_BG);
+                cv_rect(at[k] + 3, 28, 11, 8, PU_INK);
+            }
         }
     }
     cv_blit(0, 200);

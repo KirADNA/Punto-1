@@ -5,8 +5,8 @@
  * that is cut short leaves the one before. What Melodee's record has no place for goes where it keeps something PUNTO-1
  * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
 #define PV_NAME "PUNTO-1"
-#define PV_VERSION 3u
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 3u + NLOOP * 3u)
+#define PV_VERSION 4u
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 4u + NLOOP * 4u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
 {
@@ -54,7 +54,9 @@ static uint32_t punto_save(void)
         punto_save_put(&i, l->state >= PT_PLAY);
         punto_save_put(&i, l->len);
         punto_save_put(&i, l->div);
+        punto_save_put(&i, l->bars);
     }
+    punto_save_put(&i, punto.lead);
     return project_save_as(slot, PV_NAME) ? 2u : 0u;
 }
 /* power-on, or a test: the saved music, stopped */
@@ -87,10 +89,17 @@ static int punto_load(void)
         uint32_t closed = punto_save_get(&i, 1);
         l->len = (uint8_t)punto_save_get(&i, NSTEP);
         l->div = (uint8_t)punto_save_get(&i, 2);
+        l->bars = (uint8_t)punto_save_get(&i, 8);
         if (!l->len) l->len = 1;
-        if (closed) { l->len = (uint8_t)clamp(trk[k].p[P_SLEN], 1, NSTEP); l->div = (uint8_t)clamp(trk[k].p[P_SDIV], 0, 2); }
+        if (!l->bars) l->bars = 1;
+        if (closed) {
+            l->div = (uint8_t)clamp(trk[k].p[P_SDIV], 0, 2);
+            if ((int32_t)l->len * l->bars != trk[k].p[P_SLEN]) { l->len = (uint8_t)clamp(trk[k].p[P_SLEN], 1, NSTEP); l->bars = 1; }
+        }
+        l->beats = l->len;
         l->state = closed ? PT_PLAY : PT_EMPTY;
     }
+    punto.lead = (uint8_t)punto_save_get(&i, NLOOP);
     punto.at = punto.frac = 0;
     punto.cut = punto.hand = 0;
     punto_lcm();
