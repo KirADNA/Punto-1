@@ -381,17 +381,26 @@ static void punto_ui_lamp(int32_t x, int32_t y, int32_t d, uint16_t c)
 
 /* the Punto coming: dots full one after the other, never half; the quarters left, or how often it comes. Its last
  * quarters pulse, and it is a white band */
-#define PU_DOTS 24u
+#define PU_DOTS 24u                              /* at most */
+/* how many dots from Punto to Punto, and the sixteenths each stands for: one, two, or as many whole quarters as it takes.
+ * So they light up in time, evenly, and there are always enough to fill the line */
+static uint32_t punto_ui_dots(uint32_t *unit)
+{
+    uint32_t m = punto.lcm;
+    *unit = m <= PU_DOTS ? 1u : m <= PU_DOTS * 2u ? 2u : 4u * ((m + PU_DOTS * 4u - 1u) / (PU_DOTS * 4u));
+    return m > 1u ? (m + *unit - 1u) / *unit : PU_DOTS;
+}
+static int32_t punto_ui_dot_x(uint32_t k, uint32_t dots) { return 10 + (int32_t)((k * 344u / (dots - 1u) + 1u) / 2u); }
 static void punto_ui_line(uint32_t every, uint32_t secs)
 {
-    uint32_t run = song.playing && punto.lcm && !cin_left, at = punto.at, left = punto_ui_left(), n = 0, k, len, hit = 0, close = 0, bright = 1, sig;
+    uint32_t run = song.playing && punto.lcm && !cin_left, at = punto.at, left = punto_ui_left(), n = 0, k, len, hit = 0, close = 0, bright = 1, sig, unit, dots = punto_ui_dots(&unit);
     char b[12] = "";
     if (run) {
         k = punto.lcm / 8u;
         hit = at < (k > 4u ? 4u : k < 1u ? 1u : k);
         close = punto.lcm > 32u && left <= 4u;
         bright = !close || !(at & 2u);
-        n = 1u + at * PU_DOTS / punto.lcm;
+        n = 1u + at / unit;
     }
     if (every || !run) {
         if (!secs) b[0] = 0;
@@ -402,14 +411,14 @@ static void punto_ui_line(uint32_t every, uint32_t secs)
             fmt_int(b + str_len(b), (int32_t)(secs % 60u));
         }
     } else fmt_int(b, (int32_t)left);
-    sig = 1u << 31 | (hit ? 0u : n << 25 | bright << 24 | close << 23 | str_hash(7u, b) % 0x7FFFFFu);
+    sig = 1u << 31 | (hit ? 0u : n << 25 | bright << 24 | close << 23 | str_hash(dots, b) % 0x7FFFFFu);
     if (sig == pu.line) return;
     pu.line = sig;
     cv_begin(240, 36, hit ? PU_INK : PU_BG);
     if (hit) cv_text_c(120, 3, TY_VL, "PUNTO", PU_BG, PU_INK);
     else {
-        for (k = 0; k < PU_DOTS; k++)            /* two rows, the lower one between */
-            cv_disc(10 + (int32_t)(k * 15u + 1u) / 2, k & 1u ? 25 : 11, k < n ? 10 : 3, k < n ? bright ? PU_INK : PU_MID : PU_OFF, 0);
+        for (k = 0; k < dots; k++)               /* two rows, the lower one between */
+            cv_disc(punto_ui_dot_x(k, dots), k & 1u ? 25 : 11, k < n ? 10 : 3, k < n ? bright ? PU_INK : PU_MID : PU_OFF, 0);
         len = str_len(b);
         if (!every && run && len < 3u) cv_text_r(235, 4, TY_VL, b, close ? PU_INK : PU_MID, PU_BG);
         else cv_text_r(235, len < 4u ? 8 : 10, len < 4u ? TY_TX : TY_LB, b, PU_MID, PU_BG);

@@ -42,8 +42,8 @@ static int red_blinks(uint16_t want)
 static uint16_t at_px(uint32_t x, uint32_t y) { return swap16(host_screen[y * 240u + x]); }
 static uint32_t full_dots(void)                  /* of the Punto's line */
 {
-    uint32_t n = 0;
-    for (uint32_t k = 0; k < PU_DOTS; k++) n += at_px(10 + (k * 15u + 1u) / 2, 64 + (k & 1u ? 25 : 11) - 3) > PU_OFF;
+    uint32_t n = 0, unit, dots = punto_ui_dots(&unit);
+    for (uint32_t k = 0; k < dots; k++) n += at_px((uint32_t)punto_ui_dot_x(k, dots), 64 + (k & 1u ? 25 : 11) - 3) > PU_OFF;
     return n;
 }
 static uint32_t time_line(void)                  /* what the selected track's line shows */
@@ -311,13 +311,20 @@ int main(int argc, char **argv)
         int line = 1, seen = 0; uint32_t was = 0, sel = song.sel, was_at = punto.at;
         for (uint32_t i = 0; i < 700; i++) {
             p_run(60); p_frame();
-            uint32_t n = full_dots(), due = 1u + punto.at * PU_DOTS / punto.lcm;
+            uint32_t n = full_dots(), unit, due = (punto_ui_dots(&unit), 1u + punto.at / unit);
             if (punto.at < was_at) was = 0;
             was_at = punto.at;
             if (at_px(2, 66) == PU_INK) { seen = 1; line &= punto.at <= 4u; continue; }
             line &= n + 1u >= due && n <= due && n >= was; was = n;
         }
         bad += pcheck("the Punto's line: dots fill one by one, then the white band", line && seen);
+        uint32_t m = punto.lcm, unit; int fill = 1;
+        for (uint32_t i = 12; i < 30000; i++) {
+            punto.lcm = i; uint32_t d = punto_ui_dots(&unit);
+            fill &= d >= 12u && d <= PU_DOTS && (unit < 4u || unit % 4u == 0) && (d - 1u) * unit < i && d * unit >= i && punto_ui_dot_x(d - 1u, d) == 182;
+        }
+        punto.lcm = m;
+        bad += pcheck(".. 12 to 24 of them over the whole line, however far the Punto, each a sixteenth, an eighth or quarters", fill);
         int icons = at_px(46, 17) == PU_BG && at_px(102, 14) == PU_BG;
         p_tap(B_ENV); p_frame(); icons &= at_px(46, 17) > 0xF000u;
         p_press(B_SCL); p_run(60); p_frame(); icons &= punto_sel(song.sel) && at_px(102, 14) > 0xF000u; let_go(); p_run(60); p_frame(); icons &= at_px(102, 14) == PU_BG;
