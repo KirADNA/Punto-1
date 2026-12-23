@@ -13,11 +13,12 @@
  *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
  *   SEQ     KNOB 4 the bars, 1 2 4 8, while there is no other loop; then a padlock: the others' follow (punto_fit)
+ *           KNOB 1 a toy, that does nothing (punto_draw.c)
  *           KNOB 2 the selected loop's beats a bar (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
  *           (only while the loop is empty). At the top right: how often the Punto comes, or would with this loop
  *   GLO     KNOB 1 how much the keys and buttons glow, 1..3, KNOB 2 the swing, KNOB 3 the key, semitones up or down for
  *           the loops and the keyboard, KNOB 4 the tempo
- *           GLO again: KNOB 1 the theme; again: the credits
+ *           GLO again: KNOB 1 the theme, KNOB 2 SEQ's toy; again: the credits
  *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
  *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
@@ -220,6 +221,7 @@ static PU_APART void punto_ui_input(void)
         punto_ui_knob(EN_K4, s[EN_K4], &song.g[G_BPM], &GP[G_BPM]);
     } else if (page == PU_LOOK) {
         if (s[EN_K1]) punto.theme = (uint8_t)clamp((int32_t)punto.theme + s[EN_K1], 0, (int32_t)NELEM(PU_THEME) - 1);
+        if (s[EN_K2]) punto.toy = (uint8_t)clamp((int32_t)punto.toy + s[EN_K2], 0, (int32_t)NELEM(PU_TOY) - 1);
     } else if (page == PU_CRED) pu.cred = clamp(pu.cred + s[EN_K1] * 26, 0, pu.cred_max);
     else if (song.sel < NLOOP) {
         l = &punto.loop[song.sel];
@@ -243,6 +245,7 @@ static PU_APART void punto_ui_input(void)
             }
         }
     }
+    if (page == PU_SEQ && s[EN_K1]) punto_toy_turn(s[EN_K1]);
     rec = (fm1_in.buttons >> panel.btn[B_REC]) & 1u;
     if ((pressed >> panel.btn[B_REC]) & 1u) {
         punto.req = PTQ_REC;                     /* on the press */
@@ -558,7 +561,7 @@ static void punto_ui_apart(const char *const *name, int32_t at[4])
     }
 }
 /* the four knobs' names, a page each (CHARACTER: the synth's own) */
-static const char *const PU_LABEL[8][4] = {{"BASS", "LEAD", "SPEC", "KLEK"}, {"", "BEATS", "VALUE", "BARS"}, {"LIGHTS", "SWING", "KEY", "BPM"}, {"THEME", "", "", ""}, {"", "", "", ""},
+static const char *const PU_LABEL[8][4] = {{"BASS", "LEAD", "SPEC", "KLEK"}, {"", "BEATS", "VALUE", "BARS"}, {"LIGHTS", "SWING", "KEY", "BPM"}, {"THEME", "TOY", "", ""}, {"", "", "", ""},
     {"FILTER", "RESO", "ATK", "REL"}, {"FUZZ", "DELAY", "REVERB", "CHOR"}, {"TIME", "REPEATS", "SIZE", "TONE"}};
 /* what a tap or a hold has to say, instead of anything else; 0: nothing */
 static const char *punto_ui_says(char *b)
@@ -712,28 +715,31 @@ static void punto_ui_frame(void)
     }
     cv_begin(240, 40, PU_BG);
     cv_rect(0, 0, 240, 1, PU_LOW);
+    if (page == PU_SEQ) punto_toy();
     if (page == PU_LOOK) {
         cv_text(12, 4, TY_LB, PU_LABEL[page][0], PU_MID);
         cv_text(12, 21, TY_LB, PU_THEME[punto.theme].name, PU_INK);
+        cv_text(92, 4, TY_LB, PU_LABEL[page][1], PU_MID);
+        cv_text(92, 21, TY_LB, PU_TOY[punto.toy], PU_INK);
         for (k = 0; k < 3u; k++) {
             cv_disc(178 + (int32_t)k * 21, 20, 17, k == 0u ? PU_BG : k == 1u ? PU_INK : PU_ACC, 0);
             if (!k) cv_disc(178, 20, 17, PU_MID, 1);
         }
     } else if (page == PU_SEQ && klek)
-        cv_text_c(120, 12, TY_LB, "follows the first loop", PU_MID, PU_BG);
+        cv_text_c(138, 12, TY_LB, "follows the first loop", PU_MID, PU_BG);
     else {
         int32_t at[4];
         const char *name[4];
         for (k = 0; k < 4u; k++) name[k] = page == PU_CHAR ? h1_desc(&trk[sel], k + 1u)->label : PU_LABEL[page][k];
         punto_ui_apart(name, at);
-        if (page == PU_SEQ) { at[1] = 42; at[2] = 114; at[3] = 190; }     /* (room for the padlock) */
+        if (page == PU_SEQ) { at[1] = 68; at[2] = 126; at[3] = 191; }     /* (room for the padlock) */
         for (k = 0; k < 4u; k++) {
             int lock = page == PU_SEQ && k == 3u && !punto_ui_bars_free(), off = lock || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY)));
             if (lock) {                          /* not to be missed: in negative, with a padlock */
-                cv_rrect(152, 3, 84, 36, 6, PU_INK, PU_BG);
-                cv_rrect(218, 13, 9, 12, 4, PU_BG, PU_INK);
-                cv_rect(220, 16, 5, 9, PU_INK);
-                cv_rect(215, 21, 15, 11, PU_BG);
+                cv_rrect(157, 3, 81, 36, 6, PU_INK, PU_BG);
+                cv_rrect(221, 13, 9, 12, 4, PU_BG, PU_INK);
+                cv_rect(223, 16, 5, 9, PU_INK);
+                cv_rect(218, 21, 15, 11, PU_BG);
             }
             cv_text_c(at[k], 4, TY_LB, name[k], lock ? PU_BG : PU_MID, lock ? PU_INK : PU_BG);
             cv_text_c(at[k], 21, TY_LB, v[k], lock ? PU_BG : off ? PU_MID : PU_INK, lock ? PU_INK : PU_BG);

@@ -375,6 +375,25 @@ int main(int argc, char **argv)
     }
     punto.theme = 0; p_frame(); p_turn(EN_K1, 1); look &= punto.theme == 1 && at_px(0, 239) == PU_THEME[1].bg; p_turn(EN_K1, 20); look &= punto.theme == PUNTO_THEMES - 1u; p_turn(EN_K1, -20); look &= !punto.theme;
     bad += pcheck("GLO again: KNOB 1 the theme, all of the screen in it, all to be read", look);
+    p_tap(B_SEQ); int toys = 1; int32_t bpm = song.g[G_BPM]; uint32_t len = punto.loop[0].len, lcm = punto.lcm;
+    for (uint32_t t = 0; t < PUNTO_TOYS; t++) {
+        char n[24]; punto.toy = (uint8_t)t; memset(&ptoy, 0, sizeof ptoy); ptoy.rng = 1; ptoy.face = 5; p_run(1200); p_frame(); snprintf(n, sizeof n, "u%u0_gioco", t); shot(n);
+        uint32_t rest[40 * 42], moved = 0, back = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(i % 42u, 200 + i / 42u);
+        for (uint32_t f = 0; f < 120; f++) {
+            if (f < 4) p_turn(EN_K1, 3); else { p_run(30); p_frame(); }
+            if (f == 6 || f == 30 || f == 60) { snprintf(n, sizeof n, "u%u%u_gioco", t, f / 10 + 1); shot(n); }
+            uint32_t d = 0; for (uint32_t i = 0; i < 40u * 42u; i++) d += rest[i] != at_px(i % 42u, 200 + i / 42u);
+            moved += d > 20;
+            for (uint32_t y = 201; y < 240; y++) toys &= at_px(43, y) == PU_BG && at_px(0, y) == PU_BG;       /* it keeps to its place */
+        }
+        for (uint32_t f = 0; f < 300; f++) { p_run(100); p_frame(); }
+        uint32_t still = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(i % 42u, 200 + i / 42u);
+        p_run(400); p_frame(); for (uint32_t i = 0; i < 40u * 42u; i++) still += rest[i] != at_px(i % 42u, 200 + i / 42u);
+        toys &= moved > 60 && !still; if (moved <= 60 || still) printf("  toy %u: moved %u, still %u\n", t, moved, still);
+    }
+    toys &= song.g[G_BPM] == bpm && punto.loop[0].len == len && punto.lcm == lcm;
+    p_tap(B_GLO); p_tap(B_GLO); p_turn(EN_K2, -9); toys &= !punto.toy; p_turn(EN_K2, 1); toys &= punto.toy == 1; p_turn(EN_K2, -1); shot("s9_gioco");
+    bad += pcheck("SEQ, KNOB 1: each toy moves, comes to rest, keeps to its place, and changes nothing else", toys);
     p_tap(B_GLO); shot("t0_crediti"); int cred = punto_ui_page() == PU_CRED && pu.cred_max > 1000; p_turn(EN_K1, 3); shot("t1_crediti"); cred &= pu.cred == 78;
     p_turn(EN_K1, 500); shot("t2_crediti"); cred &= pu.cred == pu.cred_max && punto_key == 0 && !punto.theme;
     p_tap(B_HOME); cred &= punto_ui_page() == PU_HOME && at_px(2, 239) == PU_BG && colored(PU_ACC) > 100; p_tap(B_GLO); cred &= punto_ui_page() == PU_GLO;
