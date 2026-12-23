@@ -98,7 +98,8 @@ static void klek_tick(void)                      /* punto.at has just begun */
     klek_let_go();
     if (f < NLOOP && punto.at % punto_bar(f) == 0) {
         m = klek_turns(punto.loop[f].beats, (uint32_t)trk[f].p[P_SDIV]);
-        punto.turn = punto.storto < m ? punto.storto : (uint8_t)m;
+        if (punto.storto > m) punto.storto = (uint8_t)m;     /* (other beats since: there are fewer ways) */
+        punto.turn = punto.storto;
     }
     if (f == NLOOP || !punto.klek || ((punto.cut | punto.hand) >> KLEK) & 1u) return;
     n = punto.loop[f].beats; div = (uint32_t)trk[f].p[P_SDIV];

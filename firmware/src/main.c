@@ -354,8 +354,11 @@ static void fm1_main(void)
         }
         {
             int32_t b = fm1_adc_read(FM1_ADC_BATT);     /* battery: slow IIR */
-            if (b > 0)
-                song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
+            static int32_t slow;                        /* 1/32 (whole ones would stop 31 short: a level) */
+            if (b > 0) {
+                slow = slow ? slow + (b * 32 - slow) / 32 : b * 32;
+                song.batt_raw = (slow + 16) / 32;
+            }
         }
         {
             int32_t a = fm1_adc_read(FM1_ADC_MASTER);

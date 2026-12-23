@@ -280,7 +280,12 @@ static void punto_block(void)
     for (k = 0; k < NLOOP; k++) {
         ploop_t *l = &punto.loop[k];
         track_t *t = &trk[k];
+        if (l->state != PT_EMPTY) {              /* (Melodee's web editor can write these) */
+            if ((uint32_t)t->p[P_SDIV] > 2u) t->p[P_SDIV] = l->div;
+            if (l->state != PT_PLAY) t->p[P_SLEN] = (int16_t)((uint32_t)l->beats * l->bars);
+        }
         if (l->state == PT_COUNT && song.playing) {
+            if (punto.at || punto_pos(t) >= PT_TICK) seq_start();        /* (a master's Continue, from halfway: here is the zero) */
             l->state = PT_REC;
             punto.last = 0;
             punto_lcm();

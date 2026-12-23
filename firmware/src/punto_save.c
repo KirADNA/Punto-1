@@ -72,7 +72,12 @@ static int punto_load(void)
     project_load(slot);
     if (proj_cur != slot) return 0;              /* (it could not be read) */
     song.ntrk = NPART;
-    if (punto_save_get(&i, 127) != PV_VERSION) return 0;
+    if (punto_save_get(&i, 127) != PV_VERSION) {     /* (nor its notes, that no loop would own) */
+        fm1_irq_off();
+        for (k = 0; k < NLOOP; k++) punto_wipe(k);
+        fm1_irq_on();
+        return 0;
+    }
     fm1_irq_off();
     for (k = 0; k < NPART; k++) for (j = 0; j < PS_N; j++) psnd.v[k][j] = (uint8_t)punto_save_get(&i, 100);
     for (j = 0; j < PM_N; j++) psnd.m[j] = (uint8_t)punto_save_get(&i, j == PM_TIME ? PD_DIVS - 1u : 100u);

@@ -102,6 +102,9 @@ int main(void)
     for (int i = 0; i < 40; i++) { song.g[G_BPM] = (int16_t)(100 + i); whole &= !punto_save(); }
     off_and_on(); whole &= punto_load() && same(139);
     bad += scheck("forty saves: always the same slot, the last one", whole && punto_save_slot() == 1);
+    { uint32_t i = 0; punto_save_put(&i, PV_VERSION + 1u); project_save_as(punto_save_slot(), PV_NAME); }
+    off_and_on(); int newer = !punto_load(); for (uint32_t i = 0; i < RECORD_MAX; i++) newer &= !recording[i].vel || recorded_owner(&recording[i]) / NPAT >= NLOOP;
+    bad += scheck("a save of another version: not loaded, and no notes left without a loop", newer);
     project_load(0);
     bad += scheck("the other project is as it was", trk[0].p[P_LEVEL] == 33);
     return bad != 0;

@@ -72,7 +72,11 @@ static int scr_input(uint32_t pressed, uint32_t notes)
 /* ui_draw, every frame: 1 = draw it */
 static int scr_frame(void)
 {
+#if MELODEE_PUNTO
+    uint32_t lim = 0;                                  /* (loops play for long with no hand on them, and waking eats a key) */
+#else
     uint32_t lim = SCR_MIN[scr_get()] * 60000u;
+#endif
     if (ui.confirm || ui.uboot || seq_counting()) {    /* (never dark under these) */
         scrn.idle = fm1_ms;
         if (scrn.st == SCR_OFF)

@@ -729,9 +729,29 @@ static int test_klekiness(void)
     punto.klekiness = 50;
     return bad;
 }
+/* the second look at everything (v0.2) */
+static int test_again(void)
+{
+    int bad = 0;
+    drum_setup();
+    riff(120, 7, 1, 0, 1); punto.storto = 2; until(now8 + 8); int two = punto.turn == 2;
+    punto.loop[0].len = 5; until(now8 + 11);
+    bad += check("Storto: with beats that bend in fewer ways it is one of those, and stays so", two && punto.storto == punto.turn && punto.turn == 1);
+    /* stopped halfway, REC on another loop, and the master goes on from there */
+    riff(120, 7, 1, 0, 1); until(now8 + 3.5); request(PTQ_PLAY); for (uint32_t i = 0; i < 9; i++) block();
+    int halfway = !song.playing && punto.at > 2; song.sel = 1; punto.loop[1].len = 4; punto.loop[1].div = 1; request(PTQ_REC);
+    cin_left = 0; song.playing = 1; block(); block();
+    int zero_ = punto.loop[1].state == PT_REC && punto_pos(&trk[1]) < PT_TICK && punto.at == 0; uint32_t blocks = 0;
+    while (punto.loop[1].state == PT_REC && blocks < 9999) { block(); blocks++; }
+    bad += check("a master's Continue: the take still begins at the zero and lasts all of its beats", halfway && zero_ && blocks * CTL > FS * 97 / 100 && blocks * CTL < FS * 103 / 100);
+    trk[0].p[P_SDIV] = 7; trk[0].p[P_SLEN] = 3; block();
+    bad += check("a length written from outside does not last", trk[0].p[P_SDIV] == 1 && trk[0].p[P_SLEN] == 7);
+    song.sel = 0; request(PTQ_CLEAR_ALL);
+    return bad;
+}
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_bars() + test_soon() + test_swing() + test_klek() + test_taglio() + test_hand() + test_klekiness();
+    int bad = test_again() + test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_bars() + test_soon() + test_swing() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }
