@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * PUNTO-1: buttons, knobs, lights and a provisional screen for the free-length loop (punto.c). It takes the place of
+ * PUNTO-1: buttons, knobs, lights and a provisional screen for the loop (punto.c). It takes the place of
  * Melodee's UI in the main loop; only its maintenance screens (boot work, the UBOOT countdown) are still Melodee's.
- *   REC     arm, close, add notes; held 1.5 s: clear the loop
+ *   REC     count in and record one pass; then add notes, on / off; held 1.5 s: clear the loop
  *   PLAY    start / stop          OCT- OCT+  the keys' octave, both: back to 0
- *   KNOB 1  the loop's volume     KNOB 4     the tempo */
+ *   KNOB 1  the loop's volume     KNOB 2     its beats, 1..64 (not while recording)
+ *   KNOB 3  what a beat lasts, 1/4 1/8 1/16 (only while the loop is empty)      KNOB 4  the tempo */
 #define PU_BG 0x0000u
 #define PU_INK 0xFFFFu
 #define PU_MID 0x8410u
@@ -34,9 +35,13 @@ static void punto_ui_input(void)
         const param_desc_t *d = k ? &GP[G_BPM] : &TP[P_LEVEL];
         *v = (int16_t)clamp(*v + accel(ROLE[k], s[ROLE[k]], d->max - d->min), d->min, d->max);
     }
+    if (s[EN_K2] && (punto.state == PT_EMPTY || punto.state == PT_PLAY))
+        punto.len = (uint8_t)clamp((int32_t)punto.len + accel(EN_K2, s[EN_K2], NSTEP - 1), 1, NSTEP);
+    if (s[EN_K3] && punto.state == PT_EMPTY)
+        punto.div = (uint8_t)clamp((int32_t)punto.div + s[EN_K3], 0, 2);
     rec = (fm1_in.buttons >> panel.btn[B_REC]) & 1u;
     if ((pressed >> panel.btn[B_REC]) & 1u) {
-        punto.req = PTQ_REC;                     /* on the press: a take closes when the finger comes down */
+        punto.req = PTQ_REC;                     /* on the press */
         pu.rec_ms = fm1_ms;
         pu.rec_down = 1;
     } else if ((pressed >> panel.btn[B_PLAY]) & 1u)
@@ -64,7 +69,7 @@ static void punto_ui_leds(void)
     int32_t o = *octave_control();
     if (!ready) { led_pos_init(); ready = 1; }
     for (k = 0; k < 4u; k++) led_put(nb, panel.btn[USED[k]], 1);
-    led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || ((st == PT_ARMED || st == PT_CLOSING) && blink));
+    led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || (st == PT_COUNT && blink));
     led_put(nl, panel.btn[B_PLAY], song.playing != 0);
     led_put(nl, panel.btn[B_OCTDN], o < 0);
     led_put(nl, panel.btn[B_OCTUP], o > 0);
@@ -80,50 +85,47 @@ static void punto_ui_leds(void)
     }
 }
 
-static void punto_ui_eighths(char *b, uint32_t n)    /* "7/8" */
-{
-    fmt_int(b, (int32_t)n);
-    while (*b) b++;
-    b[0] = '/'; b[1] = '8'; b[2] = 0;
-}
-
 static void punto_ui_frame(void)
 {
-    static const char *const NAME[] = {"VUOTO", "PRONTO", "REGISTRO", "CHIUDO", "SUONA", "AGGIUNGO"};
+    static const char *const NAME[] = {"VUOTO", "CONTO", "REGISTRO", "SUONA", "AGGIUNGO"};
+    static const char *const BEAT[] = {"1/4", "1/8", "1/16"};
+    static const char *const LABEL[] = {"VOL", "TEMPI", "DURATA", "BPM"};
+    static const uint8_t AT[] = {24, 82, 150, 214};
     const track_t *t = punto_trk();
-    uint32_t st = punto.state, pos = punto_pos(t), unit = punto_unit(), len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
-    uint32_t on = st >= PT_REC, live = on && song.playing, at = pos / unit, k;
-    char b[16], v[8];
-    if (st == PT_REC) len = punto_round(pos);         /* the length REC would give now */
-    /* what it is doing, and the tempo */
+    uint32_t st = punto.state, len = punto.len, div = punto.div, k, count = st == PT_COUNT ? cin_left : 0u;
+    uint32_t live = st >= PT_REC && song.playing, at = live ? t->seq_idx : 0u;
+    char b[16], v[4][8];
+    /* what it is doing, and what to do */
     cv_begin(240, 24, PU_BG);
     cv_text(8, 1, TY_TX, st == PT_PLAY && !song.playing ? "FERMO" : NAME[st], PU_INK);
-    str_cpy(b, "BPM ", sizeof b); fmt_int(v, song.g[G_BPM]); str_cpy(b + 4, v, 8);
-    cv_text_r(232, 1, TY_TX, b, PU_INK, PU_BG);
     cv_blit(0, 8);
-    /* the length, large */
+    /* the length, large; the count-in in its place */
     cv_begin(240, 60, PU_BG);
-    if (on) {
-        punto_ui_eighths(b, len);
-        cv_text_c(120, 4, TY_HR, b, PU_INK, PU_BG);
-    } else
-        cv_text_c(120, 18, TY_TX, st == PT_ARMED ? "Suona per iniziare" : "REC per iniziare", PU_INK, PU_BG);
+    fmt_int(b, (int32_t)(count ? count : len));
+    if (!count) {
+        for (k = 0; b[k]; k++) ;
+        str_cpy(b + k, BEAT[div] + 1, 5);            /* "7" "/8" */
+    }
+    cv_text_c(120, 4, TY_HR, b, PU_INK, PU_BG);
     cv_blit(0, 48);
-    /* a dot an eighth, 16 a row; the one playing is the large one */
+    /* a dot a beat, 16 a row; the one playing is the large one */
     cv_begin(240, 60, PU_BG);
-    for (k = 0; on && k < len; k++)
+    for (k = 0; k < len; k++)
         cv_disc(15 + (int32_t)(k % 16u) * 14, 8 + (int32_t)(k / 16u) * 14, live && k == at ? 13 : 7,
-                live && k == at ? PU_INK : st == PT_REC && k < at ? PU_INK : PU_MID, 0);
+                live && (k == at || (st == PT_REC && k < at)) ? PU_INK : PU_MID, 0);
     cv_blit(0, 124);
-    /* the four knobs */
+    /* the four knobs; gray: not now */
+    fmt_int(v[0], t->p[P_LEVEL]);
+    fmt_int(v[1], (int32_t)len);
+    str_cpy(v[2], BEAT[div], 8);
+    fmt_int(v[3], song.g[G_BPM]);
     cv_begin(240, 40, PU_BG);
     cv_rect(0, 0, 240, 1, PU_LOW);
-    cv_text(8, 4, TY_LB, "VOLUME", PU_MID);           /* KNOB 1, KNOB 4: at the screen's two sides */
-    fmt_int(v, t->p[P_LEVEL]);
-    cv_text(8, 21, TY_LB, v, PU_INK);
-    cv_text_r(232, 4, TY_LB, "TEMPO", PU_MID, PU_BG);
-    fmt_int(v, song.g[G_BPM]);
-    cv_text_r(232, 21, TY_LB, v, PU_INK, PU_BG);
+    for (k = 0; k < 4u; k++) {
+        int off = (k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY);
+        cv_text_c(AT[k], 4, TY_LB, LABEL[k], PU_MID, PU_BG);
+        cv_text_c(AT[k], 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
+    }
     cv_blit(0, 200);
 }
 
