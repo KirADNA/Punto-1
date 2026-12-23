@@ -6,6 +6,14 @@
 #undef main
 #include <math.h>
 #include <time.h>
+#ifdef __APPLE__                                 /* instructions, not time: the same at every run */
+#include <libproc.h>
+#include <sys/resource.h>
+#include <unistd.h>
+static double spent(void) { struct rusage_info_v4 r; proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&r); return (double)r.ri_instructions; }
+#else
+static double spent(void) { return (double)clock(); }
+#endif
 static int check(const char *what, int ok) { printf("punto sound: %-80s %s\n", what, ok ? "ok" : "FAIL"); return ok ? 0 : 1; }
 static float pcm[FS * 8];
 static uint32_t npcm;
@@ -168,8 +176,8 @@ static double load(int fx, int punchfx)
     double best = 1e9;
     for (uint32_t r = 0; r < 8; r++) {
         npcm = 0;
-        clock_t c = clock(); run(0.5);
-        best = fmin(best, (double)(clock() - c));
+        double c = spent(); run(0.5);
+        best = fmin(best, spent() - c);
     }
     punch.req = -1; punch.keybit = 0; punch_panel_lock = 0;
     return best;
@@ -177,11 +185,12 @@ static double load(int fx, int punchfx)
 static int test_load(void)
 {
     int bad = 0;
+    load(0, -1);                                 /* (warm) */
     double base = load(0, -1), all = load(1, -1);
     uint32_t failed = resource_failures;
     int held = resource[RES_FX0].size && resource[RES_FX0 + 1].size && resource[RES_FX0 + 2].size;
     double top = load(1, PX_LOOP8);
-    printf("punto sound: host time, no effects 100, all of them %.0f, and a performance effect %.0f; memory %u of %u\n",
+    printf("punto sound: host work, no effects 100, all of them %.0f, and a performance effect %.0f; memory %u of %u\n",
            100 * all / base, 100 * top / base, resource_peak, RESOURCE_CAPACITY);
     bad += check("three engines, Klek, all effects and a performance effect: memory for all", held && !failed && !resource_failures && !punch_memory_failed);
     return bad;

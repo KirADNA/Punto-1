@@ -29,6 +29,8 @@ enum { PU_HOME, PU_SEQ, PU_GLO, PU_EDIT, PU_EDIT2, PU_FX };
 static struct {
     uint32_t rec_ms, kk_ms, fx_ms;
     uint8_t rec_down, deny, kk;                  /* REC is down, 2: the loop is cleared, all next; REC on Klek; a knob turned: its value is shown large, 1.. */
+    uint8_t map, map_full;                       /* the effects' keyboard is on the screen; drawn without memory */
+    int8_t map_fx;                               /* .. with this one playing */
     uint8_t fx_down, fx_lock;                    /* FX is down, 2: and has been used; the keys stay effects */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
 } pu = {.force = 1};
@@ -242,6 +244,54 @@ static int32_t punto_ui_value(uint32_t page, uint32_t k, char *b)
     return v;
 }
 
+/* FX: the keyboard, each key with its effect's name on it, bottom to top; the one playing inverted. Two rows of upright
+ * keys, 15 px apart: the black ones over the gaps they stand in */
+#define PU_KEY_H(black) ((black) ? 76u : 88u)
+/* .. short where the black key is; the header has the whole name while it plays */
+static const char *punto_ui_name(int32_t fx)
+{
+    return fx == PX_KHIGH ? "KILL HI" : fx == PX_PAN ? "PAN" : fx == PX_LOOP8T ? "1/8T" : fx == PX_FADE ? "FADE" : fx == PX_FLANGE ? "FLANGE" : PUNCH_NAME[fx];
+}
+static void punto_ui_key(uint32_t key, int32_t playing)
+{
+    int32_t fx = punch_fx_of_key(key);
+    uint32_t black = key_black(key), w = 14, h = PU_KEY_H(black), x, y, i, j, x0 = key_place(key) * 15u;
+    uint16_t face = black ? PU_LOW : PU_INK, ink = black ? PU_INK : PU_BG;
+    uint16_t *turned;
+    if (black) x0 = (key_place(key - 1u) + 1u) * 15u - 7u;
+    if (fx == playing) { uint16_t t = black ? PU_BG : PU_INK; face = black ? PU_INK : PU_BG; ink = t; }
+    if (punch_memory_failed && punch_needs_ring(fx)) ink = PU_MID;
+    cv_begin(h, w * 2u, face);            /* drawn lying, the second half of the canvas to turn it in */
+    if (fx == playing && !black) { cv_rect(0, 0, h, 1, PU_INK); cv_rect(0, w - 1u, h, 1, PU_INK); cv_rect(0, 0, 1, w, PU_INK); cv_rect(h - 1u, 0, 1, w, PU_INK); }
+    cv_text_on(3, -1, TY_LB, punto_ui_name(fx), ink, face);
+    turned = cv_px + h * w;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) turned[y * w + x] = cv_px[x * h + h - 1u - y];
+    for (i = 0, j = h * w; i < j; i++) cv_px[i] = turned[i];
+    cv_w = w; cv_h = cv_rows = h; cv_cy1 = (int16_t)h;
+    cv_blit(x0, black ? 32u : 110u);
+}
+/* only the keys that changed; the area cleared when the map comes and goes */
+static int punto_ui_map(uint32_t page)
+{
+    int32_t playing = punch.req >= 0 ? punch.req : punch.cur;
+    uint32_t k, fresh = !pu.map, full = punch_memory_failed;
+    if (page != PU_FX) {
+        if (pu.map) { lcd_fill(0, 30, 240, 170, PU_BG); gfx_forget(); }
+        pu.map = 0;
+        return 0;
+    }
+    if (fresh) { lcd_fill(0, 30, 240, 170, PU_BG); gfx_forget(); }
+    for (k = 0; k < PUNCH_NFX; k++) {
+        int32_t fx = punch_fx_of_key(k);
+        if (fresh || full != pu.map_full || ((fx == playing) != (fx == pu.map_fx))) punto_ui_key(k, playing);
+    }
+    pu.map = 1;
+    pu.map_fx = (int8_t)playing;
+    pu.map_full = (uint8_t)full;
+    return 1;
+}
+
 static void punto_ui_frame(void)
 {
     static const char *const NAME[] = {"VUOTO", "CONTO", "ATTENDO", "REGISTRO", "SUONA", "AGGIUNGO"};
@@ -255,14 +305,16 @@ static void punto_ui_frame(void)
     uint32_t count = st == PT_COUNT ? cin_left : st == PT_WAIT ? left : 0u, all = pu.rec_down == 2u && punto_first() < NLOOP;
     const ploop_t *l = &punto.loop[klek ? 0u : sel];
     const char *what = NAME[st];
-    const aafont_t *big;
     char b[24], v[4][8] = {"", "", "", ""};
     /* what the selected track is doing, and how far the Punto is, in quarters */
     if (klek && !punto.lcm) what = "ATTENDE";
     else if (st == PT_PLAY && !song.playing) what = "FERMO";
     else if (st == PT_PLAY && (punto.hand >> sel) & 1u) what = "A MANO";
     else if (st == PT_PLAY && punto.cut) what = punto_held() ? "TAGLIO" : "RIENTRO";
-    if (page == PU_FX) what = "EFFETTI";
+    if (page == PU_FX) {
+        int32_t fx = punch.req >= 0 ? punch.req : punch.cur;
+        what = fx < 0 ? "EFFETTI" : punch_needs_ring(fx) && punch_memory_failed ? "MANCA MEMORIA" : PUNCH_NAME[fx];
+    }
     if (pu.kk && page < PU_EDIT) pu.kk = 1;
     if (pu.kk) what = pu.kk == 1u ? "KLEKINESS" : FULL[page - PU_EDIT][pu.kk - 2u];
     if (all) {
@@ -280,25 +332,22 @@ static void punto_ui_frame(void)
         cv_text_r(232, 1, TY_TX, b, PU_MID, PU_BG);
     }
     cv_blit(0, 6);
+    if (!punto_ui_map(page)) {
     /* its length, large; in its place what is left before its start, Klek's groups, or the Klekiness just turned */
-    big = TY_HR;
     if (pu.kk == 1u) { fmt_int(b, punto.klekiness); bar = punto.klekiness; }
     else if (pu.kk) bar = punto_ui_value(page, pu.kk - 2u, b);
-    else if (page == PU_FX) {
-        int32_t fx = punch.req >= 0 ? punch.req : punch.cur;
-        str_cpy(b, fx < 0 ? "tieni un tasto" : punch_needs_ring(fx) && punch_memory_failed ? "manca memoria" : PUNCH_NAME[fx], sizeof b);
-        big = TY_VL;
-    } else if (count) fmt_int(b, (int32_t)count);
+    else if (count) fmt_int(b, (int32_t)count);
     else if (klek) punto_ui_groups(b);
     else punto_ui_len(b, l);
     cv_begin(240, 60, PU_BG);
-    cv_text_c(120, big == TY_HR ? 4 : 14, big, b, PU_INK, PU_BG);
+    cv_text_c(120, 4, TY_HR, b, PU_INK, PU_BG);
     if (bar >= 0) {
         cv_rect(20, 55, 200, 4, PU_LOW);
         cv_rect(20, 55, bar * 2, 4, PU_INK);
     }
     cv_blit(0, 38);
     for (k = 0; k <= KLEK; k++) punto_ui_track(k);
+    }
     /* the four knobs; gray: not now */
     if (page >= PU_EDIT)
         for (k = 0; k < 4u; k++) punto_ui_value(page, k, v[k]);
@@ -333,7 +382,7 @@ static void punto_ui_draw(void)
     if (pu.taken || ui.force) { pu.taken = ui.force = 0; pu.force = 1; }
     if (pu.force) {
         lcd_fill(0, 0, 240, 240, PU_BG);
-        pu.force = 0;
+        pu.force = pu.map = 0;
     }
     punto_ui_frame();
     scr_shown();

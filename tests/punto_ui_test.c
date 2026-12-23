@@ -155,6 +155,9 @@ int main(int argc, char **argv)
     int on = punch.cur >= 0 && !live_held[0][0] && !live_held[0][1] && !live_held[0][2] && !punto.hand;
     fm1_in.notes = 0; p_run(60); p_frame();
     bad += pcheck("FX held, a key: an effect, no note, no loop interrupted", on && punch.req < 0);
+    int fits = 1;
+    for (uint32_t q = 0; q < PUNCH_NFX; q++) fits &= text_w(TY_LB, punto_ui_name(punch_fx_of_key(q))) + 4 <= (int)PU_KEY_H(key_black(q));
+    bad += pcheck(".. every effect's name fits on its key", fits);
     let_go(); int free = !punch_panel_lock;
     p_tap(B_FX); int locked = punch_panel_lock && punto_ui_page() == PU_FX;
     p_turn(EN_K1, -1); shot("g7_fx_tempo");
