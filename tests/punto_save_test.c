@@ -36,7 +36,7 @@ static void off_and_on(void)                     /* the power goes, and is back 
 static void music(void)
 {
     static const uint32_t N[][3] = {{0, 48, 0}, {0, 50, 1}, {2, 72, 1}};
-    song.g[G_BPM] = 97; punto.klekiness = 73; punto.storto = 1; punto.free = 1; song.sel = 2;
+    song.g[G_BPM] = 97; punto.klekiness = 73; punto.storto = 1; punto.mantra = 1; song.sel = 2;
     pick(0, 4); pick(1, 1); pick(2, 5); pick(KLEK, 2);
     trk[0].p[P_E1] = 81; psnd.v[2][PS_REVERB] = 66; psnd.v[1][PS_CUT] = 40; psnd.m[PM_TIME] = 2;
     trk[1].p[P_LEVEL] = 77;
@@ -61,7 +61,7 @@ static int same(uint32_t bpm)
         if (k < 3) n[k]++;
         q += recording[i].pitch == (recorded_note(&recording[i]) != 48);
     }
-    return n[0] == 2 && !n[1] && n[2] == 1 && q == 3 && song.g[G_BPM] == (int16_t)bpm && punto.klekiness == 73 && punto.storto == 1 && punto.free == 1 && song.sel == 2 &&
+    return n[0] == 2 && !n[1] && n[2] == 1 && q == 3 && song.g[G_BPM] == (int16_t)bpm && punto.klekiness == 73 && punto.storto == 1 && punto.mantra == 1 && song.sel == 2 &&
         pu.sound[0] == 5 && pu.sound[1] == 2 && pu.sound[2] == 6 && pu.sound[KLEK] == 3 && trk[0].eng_req == ENGI_H1 && trk[0].p[P_E1] == 81 &&
         psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
         trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&

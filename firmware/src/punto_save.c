@@ -48,7 +48,7 @@ static uint32_t punto_save(void)
     for (k = 0; k < NPART; k++) punto_save_put(&i, pu.sound[k]);
     punto_save_put(&i, punto.klekiness);
     punto_save_put(&i, punto.storto);
-    punto_save_put(&i, punto.free);
+    punto_save_put(&i, punto.mantra);
     for (k = 0; k < NLOOP; k++) {
         const ploop_t *l = &punto.loop[k];
         punto_save_put(&i, l->state >= PT_PLAY);
@@ -79,7 +79,7 @@ static int punto_load(void)
     punto.klekiness = (uint8_t)punto_save_get(&i, 100);
     punto.storto = (uint8_t)punto_save_get(&i, 1);
     punto.turn = 0;
-    punto.free = (uint8_t)punto_save_get(&i, 1);
+    punto.mantra = (uint8_t)punto_save_get(&i, 1);
     punto.drift = punto.rounds = 0;
     memset(punto_drift, 0, sizeof punto_drift);
     for (k = 0; k < NLOOP; k++) {

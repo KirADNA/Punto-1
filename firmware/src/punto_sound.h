@@ -33,7 +33,7 @@ static struct {
 } pvox __attribute__((section(".pool")));
 /* quarter tones above its key at which a track last began each note (SEL; a recorded note keeps its own) */
 static uint8_t punto_quarter[NPART][128] __attribute__((section(".pool")));
-/* Mantra off (punto_mantra.c): what recorded note i plays instead of itself; 0: itself */
+/* Mantra (punto_mantra.c): what recorded note i plays instead of itself; 0: itself */
 #define PD_ON 0x8000u
 #define PD_SILENT 0xC000u
 #define PD_QUARTER 0x80u                         /* .. a quarter tone up; the low seven bits: the note */

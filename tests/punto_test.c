@@ -420,8 +420,8 @@ static int test_mantra(void)
     int bad = 0, ok = 1, played = 1, kinds = 0;
     riff(120, 8, 1, 0, 8); memcpy(kept, recording, sizeof kept);
     for (uint32_t r = 2; r < 6; r++) { until(r * 8 - 0.05); ok &= !drifted(0) && !punto.drift; }
-    bad += check("MANTRA on: the riff is always the same", ok && riff_heard(8, 8, 2, 7));
-    punto.free = 1; ok = 1;
+    bad += check("MANTRA off: the riff is always the same", ok && riff_heard(8, 8, 2, 7));
+    punto.mantra = 1; ok = 1;
     uint32_t back = 0, last = 0, top = 0, grows = 1, r;
     for (r = 7; r < 7 + 40; r++) {
         heard_n = 0; until(r * 8 + 7.95);
@@ -434,14 +434,14 @@ static int test_mantra(void)
         for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel && punto_drift[i])
             kinds |= punto_drift[i] == PD_SILENT ? 1 : (punto_drift[i] & 127u) % 12u == recorded_note(&recording[i]) % 12u ? 2 : 4;
     }
-    bad += check("off: one more change a round, up to half of the notes", grows && top == 4);
+    bad += check("on: one more change a round, up to half of the notes", grows && top == 4);
     bad += check(".. one loop: as recorded again every eight rounds", ok && back == 5);
     bad += check(".. silent, an octave away, in another's place; heard so, and in time", kinds == 7 && played);
     bad += check(".. the recorded notes are not touched", !memcmp(kept, recording, sizeof kept));
     while (drifted(0) < 3) block();
-    punto.free = 0; r = (uint32_t)(now8 / 8) + 1; until(r * 8 - 0.1); ok = drifted(0) >= 3; until(r * 8 + 0.1);
-    bad += check("on again: as recorded from its next start", ok && !drifted(0) && !punto.drift);
-    punto.free = 1; while (drifted(0) < 3) block();
+    punto.mantra = 0; r = (uint32_t)(now8 / 8) + 1; until(r * 8 - 0.1); ok = drifted(0) >= 3; until(r * 8 + 0.1);
+    bad += check("off again: as recorded from its next start", ok && !drifted(0) && !punto.drift);
+    punto.mantra = 1; while (drifted(0) < 3) block();
     request(PTQ_PLAY); for (uint32_t i = 0; i < 50; i++) block(); request(PTQ_PLAY); for (uint32_t i = 0; i < 4; i++) block();
     bad += check("stop and start: from the riff as it is", song.playing && !drifted(0) && !punto.drift);
     while (drifted(0) < 3) block();
@@ -450,13 +450,13 @@ static int test_mantra(void)
     request(PTQ_REC); while (!drifted(0)) block();
     bad += check("adding notes: on the riff as it is; then it drifts again", ok);
 
-    punto.free = 0; request(PTQ_CLEAR_ALL); block();
+    punto.mantra = 0; request(PTQ_CLEAR_ALL); block();
     riff(120, 7, 1, 0, 7); loop_rec(1, 5, 1); while (punto.loop[1].state != PT_REC) block();
     input_on(&trk[1], 80, 100); for (uint32_t i = 0; i < 200; i++) block(); input_off(&trk[1], 80);
     for (uint32_t i = 0; i < 200; i++) block();
     input_on(&trk[1], 82, 100); for (uint32_t i = 0; i < 200; i++) block(); input_off(&trk[1], 82);
     while (punto.loop[1].state != PT_PLAY) block();
-    song.sel = 0; punto.free = 1; while (punto.at) block(); while (!punto.at) block();
+    song.sel = 0; punto.mantra = 1; while (punto.at) block(); while (!punto.at) block();
     int together_home = 1, far = 1, never = 1;
     for (uint32_t c = 0; c < 6; c++) {
         together_home &= !drifted(0) && !drifted(1);
@@ -470,20 +470,20 @@ static int test_mantra(void)
     static const uint8_t LEN[4][2] = {{8, 8}, {4, 8}, {4, 6}, {4, 3}};
     for (uint32_t i = 0; i < 4; i++) { trk[0].p[P_SLEN] = LEN[i][0]; trk[1].p[P_SLEN] = LEN[i][1]; punto_lcm(); every[i] = mantra_every(); }
     bad += check(".. where the Punto comes too soon, at a later one", every[0] == 8 && every[1] == 4 && every[2] == 3 && every[3] == 1);
-    punto.free = 0; request(PTQ_CLEAR_ALL); block();
+    punto.mantra = 0; request(PTQ_CLEAR_ALL); block();
 
     /* notes as long as the loop, that begin again as something else while they sound */
     fresh(240, 4, 2); zero(); until(0.02); on(60); on(64); until(0.6); on(67); until(1.5); on(72); until(4.1); off(60); off(64); off(67); off(72);
-    punto.free = 1; until(1200);
+    punto.mantra = 1; until(1200);
     ok = drifted(0) > 0 || punto.rounds <= 1; request(PTQ_PLAY); for (uint32_t i = 0; i < 2000; i++) block();
     uint32_t left = 0;
     for (uint32_t i = 0; i < 128; i++) left += recording_refs[0][i] + ((live_held[0][i >> 5] >> (i & 31u)) & 1u);
     for (uint32_t i = 0; i < NVOICE; i++) left += trk[0].v[i].active && trk[0].v[i].gate;
     bad += check("long notes over 300 rounds: none is left hanging", ok && !left && !song.playing);
-    request(PTQ_CLEAR); fresh(240, 4, 2); zero(); note(60, 0.02, 0.5); until(4.1); punto.free = 1; heard_n = 0; until(100);
+    request(PTQ_CLEAR); fresh(240, 4, 2); zero(); note(60, 0.02, 0.5); until(4.1); punto.mantra = 1; heard_n = 0; until(100);
     for (uint32_t h = ok = 0; h < heard_n; h++) ok |= heard_note[h] == 60 ? 1 : heard_note[h] == 48 || heard_note[h] == 72 ? 2 : 4;
     bad += check("a loop of one note: an octave away, never gone", ok == 3 && heard_n == 23);
-    punto.free = 0; request(PTQ_CLEAR_ALL); block();
+    punto.mantra = 0; request(PTQ_CLEAR_ALL); block();
     return bad;
 }
 static uint32_t heard_of(uint32_t lo, uint32_t hi) { uint32_t n = 0; for (uint32_t h = 0; h < heard_n; h++) n += heard_note[h] >= lo && heard_note[h] <= hi; return n; }

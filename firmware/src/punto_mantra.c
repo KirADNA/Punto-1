@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: Mantra (included by punto.c; audio ISR only).
  *
- * Mantra on, as at power-on, every loop goes round as it was recorded. Off, a loop changes one small thing each time it
+ * Mantra off, as at power-on, every loop goes round as it was recorded. On, a loop changes one small thing each time it
  * starts again, and keeps it: a note is silent, or an octave away, or trades places with the next. So the loops drift from
  * their riffs, each at its own pace, never by more than half of their notes (then those that changed change again),
  * and at the Punto they are all themselves again. Where the Punto comes too soon for that, with one loop or with two
  * that are nearly alike, it is the first Punto after about eight rounds of the shortest.
  *
- * Only what is played changes (punto_drift, recording_fire), the recorded notes do not. Mantra on again, or notes
+ * Only what is played changes (punto_drift, recording_fire), the recorded notes do not. Mantra off again, or notes
  * being added: the loop is as recorded from its next start. */
 #define PM_ROUNDS 8u                             /* rounds of the shortest loop between two returns, */
 #define PM_ENOUGH 4u                             /* .. unless the Punto alone gives it so many */
@@ -89,12 +89,12 @@ static void punto_mantra(uint32_t n)
         int home = 0;
         ++at;
         if (at % punto.lcm == 0) {
-            punto.rounds = punto.free ? (uint8_t)(punto.rounds + 1u) : 0;
+            punto.rounds = punto.mantra ? (uint8_t)(punto.rounds + 1u) : 0;
             if (punto.rounds >= mantra_every()) { punto.rounds = 0; home = 1; }
         }
         for (k = 0; k < NLOOP; k++) {
             if (punto.loop[k].state < PT_PLAY || at % punto_ticks(&trk[k])) continue;
-            if (home || !punto.free || punto.loop[k].state != PT_PLAY) mantra_home(k);
+            if (home || !punto.mantra || punto.loop[k].state != PT_PLAY) mantra_home(k);
             else mantra_change(k);
         }
     }

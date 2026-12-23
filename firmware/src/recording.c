@@ -848,7 +848,7 @@ static void recording_fire(track_t *t, uint32_t i, uint32_t period, uint32_t lat
     uint32_t gate = recording_gate(r, period), note = recorded_note(r);
 #if MELODEE_PUNTO
     int quarter = r->pitch > 0;
-    if (punto_drift[i]) {                        /* (Mantra off: not as recorded) */
+    if (punto_drift[i]) {                        /* (Mantra: not as recorded) */
         if (punto_drift[i] == PD_SILENT) { recording_end(t, i); return; }
         note = punto_drift[i] & 127u;
         quarter = (punto_drift[i] & PD_QUARTER) != 0;
