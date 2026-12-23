@@ -4,12 +4,14 @@
  * The worklet asks for audio; producing it advances the device's clock one millisecond at a time:
  * ui_input every millisecond, a whole UI frame (ui_input, ui_leds, ui_draw) every 15 ms as main.c's
  * loop, mix_block every CTL frames as the audio ISR. Nothing of the firmware changes for this file.
- * Not here: flash (nothing is saved), USB (no MIDI out, no USB audio), TRS MIDI, the click, the battery.
+ * PUNTO-1: its own input, lights and screen (punto_ui.c) as main.c runs them, and the click.
+ * Not here: flash (nothing is saved), USB (no MIDI out, no USB audio), TRS MIDI, the battery.
  *   web/emu/build.sh  ->  build/emu/{index.html, worklet.js, melodee.wasm} */
 #include <stdint.h>
 #define main melodee_ui_test_main
 #include "ui_test.c"
 #undef main
+#include "../../firmware/src/punto_ui.c"
 #undef __attribute__
 
 /* the key matrix (hal/fm1_input.h): ui_test.c only declares it, so ui_leds' LEDs would land nowhere */
@@ -32,6 +34,7 @@ EXPORT(web_boot) void web_boot(uint32_t master)       /* main.c melodee_init, as
     fm6_init();
     cz_init();
     ui_power_on();
+    song.ntrk = NPART;
     song.master_q12 = (master * master) >> 8;
     settings.palette = UI_DEFAULT_INDEX;
     palette_set(settings.palette);
@@ -104,10 +107,10 @@ static void tick(void)
     now_ms++;
     fm1_ms++;
     host_ticks += 1000u;                               /* (ui_test.c: FM1_TICKS_PER_US 1) */
-    ui_input();
+    punto_ui_input();
     if (now_ms % 15u == 0u) {
-        ui_leds();
-        ui_draw();
+        punto_ui_leds();
+        punto_ui_draw();
         if (memcmp(fb_seen, host_screen, sizeof fb_seen)) {
             memcpy(fb_seen, host_screen, sizeof fb_seen);
             fb_gen++;
@@ -119,6 +122,7 @@ static void tick(void)
         uint32_t i;
         owed -= 1000u * CTL;
         mix_block(o, CTL);
+        click_render(o, CTL);
         for (i = 0; i < CTL; i++) {
             uint32_t r = (ring_w++ % RING) * 2u;
             ring[r] = (float)o[2u * i] / 65536.0f;       /* Q15, 6 dB down as audio.c sends it to the codec */
