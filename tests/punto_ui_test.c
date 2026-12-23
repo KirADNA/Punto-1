@@ -170,7 +170,24 @@ int main(int argc, char **argv)
     p_turn(EN_SELECT, 2); p_turn(EN_PRESET, 1); shot("gc_special"); int sp = pu.sound[2] == 2 && pu.sound[0] == 1;
     p_turn(EN_SELECT, 1); p_turn(EN_PRESET, 1); shot("gd_kit");
     bad += pcheck(".. each track its own list, Klek his kits", sp && pu.sound[KLEK] == 2 && trk[KLEK].eng_req == ENGI_DRUM && trk[KLEK].preset == 1);
-    p_turn(EN_SELECT, -3); p_tap(B_HOME); p_tap(B_EDIT); p_tap(B_EDIT);
+    p_turn(EN_SELECT, -1); p_tap(B_HOME);
+    p_turn(EN_PRESET, 4); p_tap(B_EDIT); p_run(1300); p_frame(); shot("ge_void");
+    bad += pcheck("a HAUNT sound: its own names", pu.sound[2] == 6 && punto_ui_page() == PU_CHAR && !strcmp(h1_desc(&trk[2], 3)->label, "SHIVER"));
+    p_turn(EN_PRESET, 100); p_run(1300); p_frame(); shot("gf_noise");
+    int apart = 1;
+    for (uint32_t q = 0; q < H1_SYNTHS; q++) {
+        int32_t at[4], end = 0;
+        punto_ui_apart(H1_KNOB[q], at);
+        for (uint32_t i = 0; i < 4; i++) {
+            int32_t w = text_w(TY_LB, H1_KNOB[q][i].label);
+            apart &= at[i] - w / 2 >= end + 5;
+            end = at[i] + w / 2;
+        }
+        apart &= end <= 236;
+    }
+    bad += pcheck(".. every synth's names fit side by side", apart);
+    p_turn(EN_PRESET, -100);
+    p_turn(EN_SELECT, -2); p_tap(B_HOME); p_tap(B_EDIT); p_tap(B_EDIT);
     p_press(B_FX); p_run(500); let_go();
     bad += pcheck("FX held and let go: the page before, the keys are notes", punto_ui_page() == PU_EDIT2 && !punch_panel_lock);
     p_press(B_FX); shot("g5_fx");

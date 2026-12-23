@@ -30,7 +30,7 @@ static uint32_t pt_group(void) { return pt_track() / NPART * NPART; }
 
 /* ------------------------------------------------------------ shared --- */
 /* pattern b of track k holds something: a note, a hit, a recorded note's step */
-static int pattern_used(uint32_t k, uint32_t b)
+static __attribute__((noinline)) int pattern_used(uint32_t k, uint32_t b)
 {
     if (b >= NPAT) return 0;
     pattern_t p;

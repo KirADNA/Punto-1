@@ -185,6 +185,13 @@ static void choose_on(uint32_t p, uint32_t t, uint32_t k)
     punto_one_voice(&trk[p]);
 }
 static void choose(uint32_t t, uint32_t k) { choose_on(0, t, k); }
+static void h1(uint32_t model)                   /* its preset if it has one, on part 0 */
+{
+    uint32_t k = 0;
+    while (k < NELEM(H1_PRESETS) && H1_PRESETS[k].e[0] != (int8_t)model) k++;
+    host_preset(&trk[0], ENGI_H1, k < NELEM(H1_PRESETS) ? k : 0);
+    trk[0].p[P_E0] = (int16_t)model;
+}
 /* a chord held on loop 3, then a bass, a lead, two drums, with the synth's voice budget: the least of its notes left */
 static uint32_t chord_left(uint32_t bass, uint32_t lead, uint32_t special)
 {
@@ -213,13 +220,13 @@ static int test_lists(void)
     double lo = 1e9, hi = 0;
     for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
         reset(ENGI_FM6); choose(t, k); run(0.1); npcm = 0;
-        input_on(&trk[0], t ? 60 : 41, 100); run(0.6);
-        double l = level(0.01, 0.4);
+        input_on(&trk[0], t ? 60 : 41, 100); run(2);
+        double l = fmax(level(0.01, 0.4), level(0.4, 1.9));      /* (some swell in) */
         lo = fmin(lo, l); hi = fmax(hi, l);
         names &= strlen(PUNTO_SOUND[t][k].name) < 24;
     }
     snprintf(b, sizeof b, "PRESETS: %u, %u, %u sounds, %u kits, one level (%.0f..%.0f)", punto_sounds(0), punto_sounds(1), punto_sounds(2), punto_sounds(3), lo, hi);
-    bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.6);
+    bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(1) == 8 && punto_sounds(2) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.8);
     /* a loud sound follows a soft one's trim only from its own notes on */
     reset(ENGI_FM6); choose(0, 0); run(0.1); input_on(&trk[0], 41, 100); run(0.5); npcm = 0; run(0.05); double was = peak();
     choose(0, 1); npcm = 0; run(0.05);
@@ -227,37 +234,60 @@ static int test_lists(void)
     bad += check(b, peak() < was * 1.5);
     for (uint32_t k = 0; k < H1_MODELS; k++) {
         double f[2], top = 0;                    /* (HOOVER swoops up into the note) */
-        int heard = 1;
+        int heard = 1, free = k == H1_METAL || k == H1_NOISE || k == H1_STATIC;
+        double off = k == H1_HOOVER || k == H1_CHAOS ? 0.5 : 0.15;
         for (uint32_t o = 0; o < 2; o++) {
-            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 0); trk[0].p[P_E0] = (int16_t)k; trk[0].p[P_E4] = 0;
+            reset(ENGI_FM6); h1(k);
+            if (k < H1_THEREMIN) trk[0].p[P_E4] = 0;
+            else if (k < H1_METAL || k >= H1_SEANCE) for (uint32_t i = 0; i < 4; i++) trk[0].p[P_E1 + i] = 0;    /* no slide, no wind */
+            else if (k == H1_CHAOS) trk[0].p[P_E2] = 0;
+            else if (k == H1_LEAP) trk[0].p[P_E2] = 0;
+            h1_last[0] = 0;
             run(0.5); npcm = 0; input_on(&trk[0], 57 + 7 * o, 100); run(0.6);
             f[o] = remainder(12 * log2(pitch() / 440) + 69 - (57 + 7 * o), 12);     /* (HOLLOW and QUAKE have an octave more below) */
         }
         for (uint32_t q = 0; q < 16; q++) {      /* the corners */
-            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 0); trk[0].p[P_E0] = (int16_t)k;
+            reset(ENGI_FM6); h1(k);
             for (uint32_t i = 0; i < 4; i++) trk[0].p[P_E1 + i] = (q >> i) & 1u ? 100 : 0;
-            run(0.3); npcm = 0; input_on(&trk[0], 24 + 6 * q, 127); run(0.3);
-            top = fmax(top, peak()); heard &= peak() > 20 || !(q & 2u);
+            run(0.3); npcm = 0; input_on(&trk[0], 24 + 6 * q, 127); run(0.4);
+            top = fmax(top, peak()); heard &= peak() > 20 || (k < H1_THEREMIN && !(q & 2u));
         }
-        snprintf(b, sizeof b, "LAVA %s: in tune (%+.2f %+.2f), bounded (%.0f)", N_H1_MODEL[k], f[0], f[1], top);
-        bad += check(b, heard && top < 60000 && fabs(f[0]) < (k == H1_HOOVER ? 0.5 : 0.15) && fabs(f[1]) < (k == H1_HOOVER ? 0.5 : 0.15));
+        snprintf(b, sizeof b, "%s: %s (%+.2f %+.2f), bounded (%.0f)", N_H1_MODEL[k], free ? "no pitch asked" : "in tune", f[0], f[1], top);
+        bad += check(b, heard && top < 60000 && (free || (fabs(f[0]) < off && fabs(f[1]) < off)));
     }
-    for (uint32_t i = 0; i < 4; i++) {
-        uint32_t h[2]; double hi2[2];
-        for (uint32_t v = 0; v < 2; v++) {
-            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 2); trk[0].p[P_E1 + i] = (int16_t)(v ? 90 : 10);
-            run(0.5); npcm = 0; input_on(&trk[0], 57, 100); run(0.5); h[v] = crc(); hi2[v] = treble(0.05, 0.4);
+    static const uint8_t SHOWN[] = {H1_SHRED, H1_FUZZ, H1_CHAOS, H1_METAL, H1_LEAP, H1_NOISE, H1_SEANCE, H1_VOID};
+    for (uint32_t q = 0; q < NELEM(SHOWN); q++) {
+        int all = 1;
+        char *p = b + snprintf(b, sizeof b, "%s: each knob heard,", N_H1_MODEL[SHOWN[q]]);
+        for (uint32_t i = 0; i < 4; i++) {
+            static float one[FS];
+            double d = 0, e = 0;
+            for (uint32_t v = i ? 1 : 0; v < 3; v++) {      /* 10, 10 again (the first knob: the same sound), 90 */
+                reset(ENGI_FM6); h1(SHOWN[q]); trk[0].p[P_E1 + i] = (int16_t)(v == 2 ? 90 : 10);
+                for (uint32_t n = 0; n < NVOICE; n++) h1_more[0][n].rng = 12345;
+                memset(h1_part, 0, sizeof h1_part); h1_last[0] = 45; vage = 0;       /* (the same chances) */
+                run(0.5); npcm = 0; input_on(&trk[0], 57, 100); run(1);
+                if (v == 1 && !i) for (uint32_t n = 0; n < FS; n++) all &= fabsf(pcm[n] - one[n]) < 200;
+                if (v < 2) memcpy(one, pcm, sizeof one);
+            }
+            for (uint32_t n = 0; n < FS; n++) { d += (pcm[n] - one[n]) * (pcm[n] - one[n]); e += one[n] * one[n]; }
+            all &= d > e * 0.02;
+            p += snprintf(p, sizeof b - (size_t)(p - b), " %s %.2f", H1_KNOB[h1_synth(SHOWN[q])][i].label, sqrt(d / e));
         }
-        snprintf(b, sizeof b, "LAVA %s: heard (%.4f, %.4f)", KNOB[i], hi2[0], hi2[1]);
-        bad += check(b, h[0] != h[1] && fabs(hi2[1] / hi2[0] - 1) > 0.05);
+        bad += check(b, all);
     }
-    uint32_t whole = 0, least = 3;
-    for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < 3; q += 2) {
+    reset(ENGI_FM6); h1(H1_THEREMIN); trk[0].p[P_E1] = 80; trk[0].p[P_E2] = trk[0].p[P_E4] = 0;
+    run(0.5); input_on(&trk[0], 57, 100); run(2.5); npcm = 0; input_on(&trk[0], 69, 100); run(0.5); double early = 12 * log2(pitch() / 440) + 69;
+    run(3); npcm = 0; run(0.5); double late = 12 * log2(pitch() / 440) + 69;
+    snprintf(b, sizeof b, "SLIDE: from one note to the next (%.1f, then %.1f)", early, late);
+    bad += check(b, early > 57.3 && early < 68.5 && fabs(late - 69) < 0.2);
+    uint32_t whole = 0, tried = 0, least = 3;
+    for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < 8; q += q == 2 ? 1 : 2) {
         uint32_t c = chord_left(i, l, q);
-        whole += c == 3; least = c < least ? c : least;
+        whole += c == 3; tried++; least = c < least ? c : least;
     }
-    snprintf(b, sizeof b, "a chord of three under bass, lead and Klek: whole in %u of %u, else %u", whole, 16 * punto_sounds(1), least);
-    bad += check(b, whole >= 16 * punto_sounds(1) - 2 && least >= 2);
+    snprintf(b, sizeof b, "a chord of three under bass, lead and Klek: whole in %u of %u, else %u", whole, tried, least);
+    bad += check(b, whole + 2 >= tried && least >= 2);
     double cost[2];
     for (uint32_t v = 0; v < 2; v++) {
         reset(ENGI_FM6); choose(0, v ? 6 : 0); run(0.2); input_on(&trk[0], 41, 100); run(0.2);

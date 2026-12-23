@@ -15,6 +15,8 @@
  *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
  *           the next tap or another page. The knobs: the delay's time and repeats, the reverb's size and tone */
+/* not inlined into the main loop: its frame lies under the longest calls there are (tools/stack_budget.py) */
+#define PU_APART __attribute__((noinline))
 #define PU_BG 0x0000u
 #define PU_INK 0xFFFFu
 #define PU_MID 0x8410u
@@ -67,7 +69,7 @@ static void punto_ui_sound(uint32_t t, uint32_t n)
     undo_depth--;
     pu.sound[t] = (uint8_t)(n + 1u);
 }
-static void punto_ui_input(void)
+static PU_APART void punto_ui_input(void)
 {
     uint32_t pressed, notes, k, rec, both, page;
     int32_t s[NE];
@@ -173,7 +175,7 @@ static void punto_ui_input(void)
 }
 
 static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song.sel].state : PT_PLAY; }
-static void punto_ui_leds(void)
+static PU_APART void punto_ui_leds(void)
 {
     static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX};
     static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_EDIT, B_FX};
@@ -332,6 +334,17 @@ static int punto_ui_map(uint32_t page)
     return 1;
 }
 
+/* the middles of a synth's four names, evenly apart whatever their lengths */
+static void punto_ui_apart(const param_desc_t *d, int32_t at[4])
+{
+    int32_t k, x = 6, gap = 240 - 2 * 6;
+    for (k = 0; k < 4; k++) gap -= at[k] = text_w(TY_LB, d[k].label);
+    for (k = 0; k < 4; k++) {
+        int32_t w = at[k];
+        at[k] = x + w / 2;
+        x += w + gap / 3;
+    }
+}
 static void punto_ui_frame(void)
 {
     static const char *const NAME[] = {"VUOTO", "CONTO", "ATTENDO", "REGISTRO", "SUONA", "AGGIUNGO"};
@@ -364,7 +377,7 @@ static void punto_ui_frame(void)
         fmt_int(b + str_len(b), (int32_t)punto_sounds(sel));
         what = b;
     } else if (pu.kk == 1u) what = "KLEKINESS";
-    else if (pu.kk) what = page == PU_CHAR ? ENGINES[ENGI_H1]->edit[pu.kk - 1u].label : FULL[page - PU_EDIT][pu.kk - 2u];
+    else if (pu.kk) what = page == PU_CHAR ? h1_desc(&trk[sel], pu.kk - 1u)->label : FULL[page - PU_EDIT][pu.kk - 2u];
     if (all) {
         str_cpy(b, "CANCELLO TUTTO: ", sizeof b);
         fmt_int(b + 16, (int32_t)(clamp((int32_t)(PU_ALL_MS + 999u - (fm1_ms - pu.rec_ms)), 0, PU_ALL_MS) / 1000));
@@ -415,15 +428,20 @@ static void punto_ui_frame(void)
     cv_rect(0, 0, 240, 1, PU_LOW);
     if (page == PU_SEQ && klek)
         cv_text_c(120, 12, TY_LB, "conta il primo giro", PU_MID, PU_BG);
-    else for (k = 0; k < 4u; k++) {
-        int off = page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY));
-        cv_text_c(AT[page][k], 4, TY_LB, page == PU_CHAR ? ENGINES[ENGI_H1]->edit[k + 1u].label : LABEL[page][k], PU_MID, PU_BG);
-        cv_text_c(AT[page][k], 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
+    else {
+        int32_t at[4];
+        for (k = 0; k < 4u; k++) at[k] = AT[page][k];
+        if (page == PU_CHAR) punto_ui_apart(h1_desc(&trk[sel], 1), at);
+        for (k = 0; k < 4u; k++) {
+            int off = page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY));
+            cv_text_c(at[k], 4, TY_LB, page == PU_CHAR ? h1_desc(&trk[sel], k + 1u)->label : LABEL[page][k], PU_MID, PU_BG);
+            cv_text_c(at[k], 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
+        }
     }
     cv_blit(0, 200);
 }
 
-static void punto_ui_draw(void)
+static PU_APART void punto_ui_draw(void)
 {
     if (punto_ui_melodee()) {
         /* the two of Melodee's screens there are, called here and not through ui_draw: so the rest of its UI, never

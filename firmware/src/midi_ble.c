@@ -176,7 +176,7 @@ static void mb_relink(int on)
     mb.relink_scan = 0; mb.relink_t = fm1_ms - MB_RELINK_MS;
 }
 
-static int mel_ble_set(int on)
+static __attribute__((noinline)) int mel_ble_set(int on)     /* (its frame stays out of the main loop's) */
 {
     mb.boot = 0;
     if (on && (!mb.cal || !RES_OK())) return 0;     /* (RES_OK: the radio program, res.c) */
