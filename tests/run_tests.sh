@@ -427,7 +427,7 @@ if core && [ $TABLES = 1 ]; then
     t "CPU lab controls absent with profiling only" cpu_lab_profile:audio_cpu_lab_test -O2 -DMELODEE_AUDIO_PROFILE=1 $FW
     t "CPU lab controls absent with benchmark only" cpu_lab_bench:audio_cpu_lab_test -O2 -DMELODEE_AUDIO_BENCH=1 $FW
     t "DX7 librarian: USB voice/bank receive, dump replies and malformed frame recovery" fm6_sysex_test $FW
-    t "PUNTO-1: the loop: chosen length, silences, count-in, overdubs, resize, stop, clear" punto_test -O2 $FW
+    t "PUNTO-1: the loops: chosen lengths, silences, count-in, overdubs, resize, stop, clear, the Punto" punto_test -O2 $FW
     t "PUNTO-1: buttons, knobs and the provisional screen" punto_ui_test -O1 $FW
     t "SWING: track + global at most 100, sequencer step lengths, the SWG display" swing_test -O2 $FW
     t "GLO double-tap lock, SCL tap navigation, SCREEN OFF, LFO 2 SYNC / TRIG / POL" layer_screen_test \

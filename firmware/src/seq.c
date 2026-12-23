@@ -939,6 +939,9 @@ static void seq_start(void)
 {
     cin_left = 0; /* MIDI Start also cancels a pending local count-in. */
     seq_started = 1;
+    punto.starting = 1;
+    punto.at = (uint32_t)(seq_seek_units / PT_TICK); punto.frac = (uint32_t)(seq_seek_units % PT_TICK);
+    if (punto.lcm) punto.at %= punto.lcm;
     int_clock_rem = 0;                             /* every start from the same place: a take repeats exactly */
     uint32_t i;
     seq_erase_request = 0;
@@ -1324,6 +1327,7 @@ static int rec_note_start(track_t *t)
     return 1;
 }
 
+static void punto_tick(uint32_t n);                /* punto.c */
 static void seq_advance_part(uint32_t n)
 {
     uint32_t i, beat = seq_beat_samples(), nt = trk_n();
@@ -1342,6 +1346,7 @@ static void seq_advance_part(uint32_t n)
         beat_n = (beat_n + 1u) & 3u;
         if(song.playing && click_wanted())click_req=beat_n?1:2;
     }
+    punto_tick(n);
 }
 
 static void seq_advance(uint32_t n)

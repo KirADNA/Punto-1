@@ -21,7 +21,7 @@ static void block(void)
 {
     int32_t o[2 * CTL];
     mix_block(o, CTL);
-    if (song.playing) now8 += (double)CTL * song.g[G_BPM] * (1u << punto.div) / (60.0 * FS);
+    if (song.playing) now8 += (double)CTL * song.g[G_BPM] * (1u << punto.loop[0].div) / (60.0 * FS);
     for (uint32_t i = 0; i < RECORD_MAX; i++) {      /* a recorded note starts: sounding, with a new end */
         uint32_t s = (uint32_t)recording_sounding(i), left = s ? recording_run[i].left : 0u;
         if (s && (!was[i] || left != was_left[i]) && heard_n < 512u) {
@@ -40,7 +40,8 @@ static void fresh(uint32_t bpm, uint32_t len, uint32_t div)      /* an empty loo
 {
     host_tracks_init();
     song.g[G_BPM] = (int16_t)bpm;
-    punto.len = (uint8_t)len; punto.div = (uint8_t)div;
+    for (uint32_t k = NLOOP; k--;) { song.sel = (uint8_t)k; request(PTQ_CLEAR); }
+    punto.loop[0].len = (uint8_t)len; punto.loop[0].div = (uint8_t)div;
     request(PTQ_CLEAR);
     for (uint32_t i = 0; i < 4; i++) block();
     now8 = counted = 0; heard_n = 0;
@@ -87,14 +88,14 @@ static int test_count(void)
 {
     int bad = 0;
     fresh(120, 7, 1);
-    int waits = punto.state == PT_COUNT && !song.playing;
+    int waits = punto.loop[0].state == PT_COUNT && !song.playing;
     zero(); block();
-    bad += check("REC counts four quarters, then the loop starts by itself", waits && near(counted, 4) && punto.state == PT_REC);
+    bad += check("REC counts four quarters, then the loop starts by itself", waits && near(counted, 4) && punto.loop[0].state == PT_REC);
     fresh(120, 7, 1);
     for (uint32_t i = 0; i < 500; i++) block();
     request(PTQ_REC);
     for (uint32_t i = 0; i < 4 * FS / CTL; i++) block();
-    bad += check("REC again during the count: empty, nothing starts", punto.state == PT_EMPTY && !song.rec && !song.playing);
+    bad += check("REC again during the count: empty, nothing starts", punto.loop[0].state == PT_EMPTY && !song.rec && !song.playing);
     fresh(120, 4, 1);
     while (cin_left > 1) block();
     while (cin_pos < beat_samples() - FS / 50u) block();
@@ -111,7 +112,7 @@ static int test_lengths(void)
         for (uint32_t div = 0; div < 3; div++)
             for (uint32_t len = 1; len <= 13; len += 2) {
                 riff(BPM[b], len, div, 0, len);
-                len_ok &= punto.state == PT_PLAY && !song.rec && trk[0].p[P_SLEN] == (int32_t)len && trk[0].p[P_SDIV] == (int32_t)div;
+                len_ok &= punto.loop[0].state == PT_PLAY && !song.rec && trk[0].p[P_SLEN] == (int32_t)len && trk[0].p[P_SDIV] == (int32_t)div;
                 play_ok &= riff_heard(len, len, 2, 4);
                 if (len >= 5) {                  /* two beats empty at the start, one at the end */
                     riff(BPM[b], len, div, 2, len - 3);
@@ -122,20 +123,20 @@ static int test_lengths(void)
     bad += check(".. and every note comes back once a pass, in time with the first pass", play_ok);
     bad += check("silence at the start and at the end stays in the loop", gap_ok);
     fresh(120, 5, 1); zero(); until(5.1);
-    bad += check("a pass with nothing played: a silent loop, ready for more", punto.state == PT_PLAY && song.playing && !notes_kept());
+    bad += check("a pass with nothing played: a silent loop, ready for more", punto.loop[0].state == PT_PLAY && song.playing && !notes_kept());
     request(PTQ_REC); note(60, 6.0, 6.5); request(PTQ_REC); heard_n = 0; until(15.5);
     bad += check(".. filled later", heard_n == 1 && near(heard_at[0], 11));
     fresh(240, 64, 1); zero(); until(63.9);
-    int before = punto.state == PT_REC;
+    int before = punto.loop[0].state == PT_REC;
     until(64.1);
-    bad += check("the longest, 64 beats", before && punto.state == PT_PLAY);
+    bad += check("the longest, 64 beats", before && punto.loop[0].state == PT_PLAY);
     return bad;
 }
 static int test_edges(void)
 {
     int bad = 0;
     fresh(120, 7, 1); zero(); note(60, 0.02, 0.5); until(3); request(PTQ_REC); note(61, 4, 4.5);
-    bad += check("REC during the take: no more notes, the same length", punto.state == PT_PLAY && notes_kept() == 1 && trk[0].p[P_SLEN] == 7);
+    bad += check("REC during the take: no more notes, the same length", punto.loop[0].state == PT_PLAY && notes_kept() == 1 && trk[0].p[P_SLEN] == 7);
     heard_n = 0; until(13.9);
     bad += check(".. in time", heard_n == 1 && near(heard_at[0], 7.02));
 
@@ -150,7 +151,7 @@ static int test_edges(void)
     bad += check("another note a hair before the end stays there", in == 3 && notes_kept() == 2);
 
     fresh(120, 3, 1); zero(); until(1); on(60); until(3.2);
-    bad += check("a note held through the end still sounds", punto.state == PT_PLAY && live_held[0][1] >> 28 & 1u);
+    bad += check("a note held through the end still sounds", punto.loop[0].state == PT_PLAY && live_held[0][1] >> 28 & 1u);
     off(60); block();
     bad += check(".. and ends with its key", notes_kept() == 1 && !(recording_flags[recording_head[0]] & 1u));
     return bad;
@@ -159,17 +160,18 @@ static int test_resize(void)
 {
     int bad = 0;
     riff(120, 5, 1, 0, 5);
-    until(6); punto.len = 7; until(12.0); heard_n = 0; until(18.9);
+    until(6); punto.loop[0].len = 7; until(12.0); heard_n = 0; until(18.9);
     uint32_t ok = 0;
     for (uint32_t h = 0; h < heard_n; h++) ok += near(heard_at[h], 12.02 + heard_note[h] - 60);
     bad += check("two beats more: a gap at the end, the notes in place", heard_n == 5 && ok == 5 && trk[0].p[P_SLEN] == 7);
-    until(23.5); punto.len = 3; block();             /* on beat 4 of 7 */
-    until(23.9); heard_n = 0; until(29.9); ok = 0;
-    for (uint32_t h = 0; h < heard_n; h++) ok += near(heard_at[h], 24.02 + (h / 3) * 3 + heard_note[h] - 60);
-    bad += check("shorter than where it is: this beat is the last, then three beats", heard_n == 6 && ok == 6);
-    punto.len = 5; until(35.1); heard_n = 0; until(39.9);
-    bad += check("long again: the notes beyond the end were kept", notes_kept() == 5 && heard_n >= 4);
-    punto.div = 0; until(45);
+    until(23.5); punto.loop[0].len = 3; block();     /* 4.5 beats from the last start, at 19 */
+    bad += check("shorter: where the count of beats from the last start says", trk[0].seq_idx == 1);
+    heard_n = 0; until(30.9); ok = 0;
+    for (uint32_t h = 0; h < heard_n; h++) ok += near(heard_at[h], 24.02 + h) && heard_note[h] == 60 + (h + 2) % 3;
+    bad += check(".. then three beats a pass", heard_n == 7 && ok == 7);
+    punto.loop[0].len = 5; until(31.5);
+    bad += check("long again: the notes beyond the end were kept", notes_kept() == 5);
+    punto.loop[0].div = 0; until(45);
     bad += check("what a beat lasts does not change under a recorded loop", trk[0].p[P_SDIV] == 1);
     return bad;
 }
@@ -178,11 +180,11 @@ static int test_dub(void)
     int bad = 0;
     riff(120, 7, 1, 0, 7);
     until(9.5); request(PTQ_REC);
-    bad += check("REC on a loop: recording at once, mid-loop", punto.state == PT_DUB && rec_on(&trk[0]));
-    punto.len = 9;
+    bad += check("REC on a loop: recording at once, mid-loop", punto.loop[0].state == PT_DUB && rec_on(&trk[0]));
+    punto.loop[0].len = 9;
     note(90, 10.25, 10.6); note(91, 24.4, 24.7);
-    bad += check("the overdub goes on for several passes, the length stays", punto.state == PT_DUB && trk[0].p[P_SLEN] == 7);
-    punto.len = 7;
+    bad += check("the overdub goes on for several passes, the length stays", punto.loop[0].state == PT_DUB && trk[0].p[P_SLEN] == 7);
+    punto.loop[0].len = 7;
     request(PTQ_REC); until(27.9); heard_n = 0; until(34.9);
     uint32_t a = 0, b = 0;
     for (uint32_t h = 0; h < heard_n; h++) {
@@ -197,24 +199,107 @@ static int test_transport(void)
     int bad = 0;
     riff(120, 5, 1, 0, 5);
     until(7); request(PTQ_PLAY); block();
-    bad += check("PLAY stops, the loop stays", !song.playing && punto.state == PT_PLAY && notes_kept() == 5);
+    bad += check("PLAY stops, the loop stays", !song.playing && punto.loop[0].state == PT_PLAY && notes_kept() == 5);
     now8 = 0; heard_n = 0; request(PTQ_PLAY); block();
     bad += check("PLAY starts it from its zero", song.playing && riff_heard(5, 5, 1, 3));
     request(PTQ_REC); on(70); request(PTQ_PLAY); block(); off(70); block();
-    bad += check("PLAY during an overdub: stopped, no longer recording", !song.playing && !song.rec && punto.state == PT_PLAY);
+    bad += check("PLAY during an overdub: stopped, no longer recording", !song.playing && !song.rec && punto.loop[0].state == PT_PLAY);
     request(PTQ_CLEAR); block();
-    bad += check("CLEAR: empty, nothing left", punto.state == PT_EMPTY && !notes_kept() && !song.playing);
+    bad += check("CLEAR: empty, nothing left", punto.loop[0].state == PT_EMPTY && !notes_kept() && !song.playing);
     riff(120, 4, 1, 0, 4);
     song.g[G_BPM] = 90;
     bad += check("another tempo keeps the notes in time", riff_heard(4, 4, 2, 4));
     fresh(120, 8, 1); zero(); note(60, 0.02, 0.5); until(4.1); transport_req = 2; block(); block();
-    bad += check("stopped from outside during the take: what there is, the length chosen", punto.state == PT_PLAY &&
+    bad += check("stopped from outside during the take: what there is, the length chosen", punto.loop[0].state == PT_PLAY &&
                  trk[0].p[P_SLEN] == 8 && notes_kept() == 1 && !song.rec);
+    return bad;
+}
+/* loop k, empty: length, REC */
+static void loop_rec(uint32_t k, uint32_t len, uint32_t div)
+{
+    song.sel = (uint8_t)k;
+    punto.loop[k].len = (uint8_t)len; punto.loop[k].div = (uint8_t)div;
+    request(PTQ_REC);
+}
+static void key(uint32_t n, double at, double to) { track_t *t = &trk[song.sel]; until(at); input_on(t, n, 100); until(to); input_off(t, n); }
+static uint32_t ticks_of(uint32_t k) { return punto_pos(&trk[k]) / PT_TICK; }
+static int together(void)                        /* every loop at the common clock modulo its length */
+{
+    int ok = 1;
+    for (uint32_t k = 0; k < NLOOP; k++)
+        if (punto.loop[k].state >= PT_REC)
+            ok &= punto_pos(&trk[k]) == punto.at % punto_ticks(&trk[k]) * PT_TICK + punto.frac;
+    return ok;
+}
+static int test_loops(void)
+{
+    int bad = 0, ok = 1;
+    riff(120, 7, 1, 0, 1);                       /* note 60 on the one of 7/8 */
+    until(9); loop_rec(1, 5, 1);
+    int waits = punto.loop[1].state == PT_WAIT && song.playing;
+    until(13.9); waits &= punto.loop[1].state == PT_WAIT;
+    until(14.05);
+    bad += check("REC on a second loop waits for the first one's start", waits && punto.loop[1].state == PT_REC && ticks_of(1) == 0);
+    key(80, 14.1, 14.4); key(84, 17, 17.3); until(19.05);
+    bad += check(".. records its own length and closes", punto.loop[1].state == PT_PLAY && punto.loop[0].state == PT_PLAY &&
+                 trk[1].p[P_SLEN] == 5 && trk[0].p[P_SLEN] == 7 && punto.lcm == 70);
+    heard_n = 0; until(48.95);
+    uint32_t a = 0, b = 0, c = 0;
+    for (uint32_t h = 0; h < heard_n; h++) {
+        double x = heard_at[h] - 14;
+        if (heard_note[h] == 60) a += near(x - 7 * (int)((x + 0.5) / 7), 0.02);
+        if (heard_note[h] == 80) b += near(x - 5 * (int)(x / 5), 0.1);
+        if (heard_note[h] == 84) c += near(x - 5 * (int)(x / 5), 3);
+    }
+    bad += check("7/8 and 5/8 each go round on their own", a == 4 && b == 6 && c == 6 && heard_n == 16);
+    ok = punto_pos(&trk[0]) / punto_unit(&trk[0]) == 6 && punto_pos(&trk[1]) / punto_unit(&trk[1]) == 4;
+    until(49.05);
+    bad += check("they meet after 35 eighths: the Punto", ok && punto.at == 0 && !trk[0].seq_idx && !trk[1].seq_idx);
+
+    until(60); loop_rec(2, 6, 2);                /* the third in sixteenths */
+    until(83.9); waits = punto.loop[2].state == PT_WAIT;
+    until(84.05); key(90, 85, 85.2); until(90);
+    bad += check("a third loop waits for both, in sixteenths", waits && punto.loop[2].state == PT_PLAY && punto.lcm == 210 && together());
+    until(84 + 105 + 0.05);
+    bad += check("7/8, 5/8, 6/16 meet every 105 eighths", punto.at == 0 && !trk[0].seq_idx && !trk[1].seq_idx && !trk[2].seq_idx);
+
+    until(200); punto.loop[1].len = 4; block(); block();
+    ok = together() && punto.lcm == 168;
+    until(230); punto.loop[0].len = 9; block(); block();
+    bad += check("lengths changed while playing: the loops still meet", ok && together() && punto.lcm == 72);
+    until(240); song.sel = 1; request(PTQ_CLEAR); block();
+    bad += check("one loop cleared: the others go on", song.playing && punto.loop[1].state == PT_EMPTY && punto.lcm == 18 && together());
+    request(PTQ_REC); request(PTQ_PLAY); block();
+    bad += check("any button while waiting: never mind, still playing", song.playing && punto.loop[1].state == PT_EMPTY);
+    request(PTQ_PLAY); block(); now8 = 0; request(PTQ_PLAY); until(1.1);
+    bad += check("stop and start: all from their zero", song.playing && together() && punto.at == 2);
+    request(PTQ_PLAY); block(); request(PTQ_REC);
+    waits = punto.loop[1].state == PT_COUNT && !song.playing;
+    while (!song.playing) block();
+    block();
+    bad += check("REC on an empty loop from stopped: count-in, then all together", waits && punto.loop[1].state == PT_REC && together());
+    for (uint32_t k = NLOOP; k--;) { song.sel = (uint8_t)k; request(PTQ_CLEAR); }
+    block();
+    bad += check("the last loop cleared: stopped", !song.playing && !punto.lcm);
+
+    riff(120, 3, 1, 0, 1); until(4); loop_rec(1, 4, 1);
+    until(5.97); input_on(&trk[1], 80, 100); until(6.5); input_off(&trk[1], 80); until(10.05);
+    uint32_t n = 0, zero_ok = 0;
+    for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording_active(&trk[1], i)) { n++; zero_ok = punto_note_pos(&trk[1], i) < 500; }
+    bad += check("the second loop's first note a hair early: on its zero", n == 1 && zero_ok);
+
+    riff(120, 63, 2, 0, 1); loop_rec(1, 64, 0); request(PTQ_PLAY); request(PTQ_PLAY); block(); request(PTQ_REC);
+    while (!song.playing) block();
+    block(); request(PTQ_REC); block(); request(PTQ_PLAY); block();
+    song.sel = 2; punto.loop[2].len = 61; punto.loop[2].div = 0; request(PTQ_REC);
+    while (!song.playing) block();
+    block();
+    bad += check("the largest meeting fits", punto.lcm == 63u * 256u * 61u);
     return bad;
 }
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

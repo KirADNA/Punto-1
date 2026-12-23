@@ -1,15 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * PUNTO-1: the loop's state (punto.c), needed early by seq.c. */
+ * PUNTO-1: the loops' state (punto.c), needed early by seq.c. */
 #ifndef PUNTO_H
 #define PUNTO_H
-enum { PT_EMPTY, PT_COUNT, PT_REC, PT_PLAY, PT_DUB };
+#define NLOOP 3u                         /* loop k is track k */
+enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for the others' Punto */
 enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR };
 #define PT_COUNT_BEATS 4u
-static struct {
-    volatile uint8_t state, req;         /* req: PTQ_*, from the UI; the audio ISR takes it */
+#define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
+typedef struct {
+    volatile uint8_t state;
     volatile uint8_t len, div;           /* the length asked for: len beats of 1/4, 1/8 or 1/16 (div 0..2, DIV_DEN) */
+} ploop_t;
+static struct {
+    ploop_t loop[NLOOP];
+    volatile uint8_t req;                /* PTQ_*, for the selected loop, from the UI; the audio ISR takes it */
+    uint8_t starting, met;               /* the next advance is the zero of all; the loops met since the last block */
     uint32_t last;                       /* the take's place at the last block (clock units) */
-} punto = {.len = 8, .div = 1};
-/* the tempo is heard during the first take, whatever Melodee's click preference (the count-in always clicks) */
-static int punto_click(void) { return punto.state == PT_COUNT || punto.state == PT_REC; }
+    volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
+    uint32_t frac;                       /* .. and clock units into this one */
+} punto = {.loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
+/* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
+static uint32_t punto_busy(void)
+{
+    uint32_t k;
+    for (k = 0; k < NLOOP; k++)
+        if (punto.loop[k].state != PT_EMPTY && punto.loop[k].state != PT_PLAY) break;
+    return k;
+}
+/* the tempo is heard up to the end of a loop's first take, whatever Melodee's click preference */
+static int punto_click(void)
+{
+    uint32_t k = punto_busy();
+    return k < NLOOP && punto.loop[k].state != PT_DUB;
+}
 #endif
