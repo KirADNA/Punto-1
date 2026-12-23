@@ -107,9 +107,12 @@ int main(int argc, char **argv)
     bad += pcheck("KNOB 4 the bars, 1 2 4 8, up to 64 beats in all", bars && punto.loop[0].len == 7 && punto.loop[0].bars == 1 && !pu.say);
     p_tap(B_REC); shot("3_conto");
     bad += pcheck("REC: the count-in, large", punto.loop[0].state == PT_COUNT && cin_left == 4 && gray());
-    p_run(2000); p_frame();
+    while (punto.loop[0].state == PT_COUNT) { p_run(5); p_frame(); }      /* (each moment of the count drawn) */
     bad += pcheck("then the take, with nothing played yet", punto.loop[0].state == PT_REC && song.playing);
     bad += pcheck("a red dot blinks", red_blinks(0xF800));
+    uint32_t left_over = 0;
+    for (uint32_t y = 0; y < 32u; y++) for (uint32_t x = 151; x < 159u; x++) left_over += at_px(x, y) != PU_BG;
+    bad += pcheck("the count's dots are gone once it records", !left_over);
     for (uint32_t k = 0; k < 3; k++) p_play(k * 2, 120, 124);
     shot("4_registro");
     p_turn(EN_K2, 5); p_turn(EN_K3, 1);
@@ -344,6 +347,18 @@ int main(int argc, char **argv)
         for (uint32_t q = 0; q < NELEM(SAY); q++) fits &= text_w(TY_LB, SAY[q]) <= PU_SAY_W;
         bad += pcheck(".. and there is room for each", fits);
         p_run(9000);
+        int count = 1;                           /* the count to a take, in HOME: each number its own, the last one gone */
+        for (uint32_t q = 5; q-- > 0;) {
+            punto_ui_top(PU_HOME, q, 0); gfx_frame(0);
+            for (uint32_t d = 0; d < 4u; d++) count &= (at_px(160 + d * 22, 16) > 0xF000u) == (d < q);
+            count &= q || at_px(153, 16) == PU_BG;
+        }
+        bad += pcheck("the count's dots go out one by one, and then all are gone", count);
+        p_tap(B_SEQ); p_run(60); p_frame(); uint32_t sel2 = song.sel, tops[3]; int often = 1; song.sel = 2;
+        for (uint32_t q = 0; q < 3u; q++) { p_turn(EN_K2, q ? 1 : 0); p_run(10); p_frame(); tops[q] = pu.top; often &= !!punto_ui_every(2); if (!q) shot("o4_seq"); }
+        often &= tops[0] != tops[1] && tops[1] != tops[2]; p_turn(EN_K2, -2); song.sel = (uint8_t)sel2; p_tap(B_HOME); p_run(60); p_frame();
+        for (uint32_t y = 0; y < 32u; y++) for (uint32_t x = 116; x < 240u; x++) often &= at_px(x, y) == PU_BG;
+        bad += pcheck("SEQ: how often the Punto comes, at the top right, with each turn; not in HOME", often);
         song.sel = 2; p_run(1600); p_frame(); shot("p_vuoto_play");
         fm1_in.notes = host_notes = 1u << 4; p_run(60); p_frame(); shot("q_vuoto_live");
         bad += pcheck("an empty loop chosen: PLAY, LIVE under the fingers", punto_keys(2) && punto.loop[2].state == PT_EMPTY);

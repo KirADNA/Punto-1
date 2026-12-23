@@ -14,7 +14,7 @@
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's
  *   SEQ     KNOB 4 the bars, 1 2 4 8, while there is no other loop; then a padlock: the others' follow (punto_fit)
  *           KNOB 2 the selected loop's beats a bar (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
- *           (only while the loop is empty). In the Punto's line: how often it comes, or would with this loop
+ *           (only while the loop is empty). At the top right: how often the Punto comes, or would with this loop
  *   GLO     KNOB 1 how much the keys and buttons glow, 1..3, KNOB 2 the swing, KNOB 3 the key, semitones up or down for
  *           the loops and the keyboard, KNOB 4 the tempo
  *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
@@ -379,7 +379,13 @@ static void punto_ui_lamp(int32_t x, int32_t y, int32_t d, uint16_t c)
     ux.mono = mono;
 }
 
-/* the Punto coming: dots full one after the other, never half; the quarters left, or how often it comes. Its last
+static void punto_ui_secs(char *b, uint32_t secs)        /* "35s", "1:17" */
+{
+    fmt_int(b, (int32_t)(secs < 60u ? secs : secs / 60u));
+    str_cpy(b + str_len(b), secs < 60u ? "s" : secs % 60u < 10u ? ":0" : ":", 3);
+    if (secs >= 60u) fmt_int(b + str_len(b), (int32_t)(secs % 60u));
+}
+/* the Punto coming: dots full one after the other, never half; the quarters left; stopped, how often it comes. Its last
  * quarters pulse, and it is a white band */
 #define PU_DOTS 24u                              /* at most */
 /* how many dots from Punto to Punto, and the sixteenths each stands for: one, two, or as many whole quarters as it takes.
@@ -391,7 +397,7 @@ static uint32_t punto_ui_dots(uint32_t *unit)
     return m > 1u ? (m + *unit - 1u) / *unit : PU_DOTS;
 }
 static int32_t punto_ui_dot_x(uint32_t k, uint32_t dots) { return 10 + (int32_t)((k * 344u / (dots - 1u) + 1u) / 2u); }
-static void punto_ui_line(uint32_t every, uint32_t secs)
+static void punto_ui_line(uint32_t secs)
 {
     uint32_t run = song.playing && punto.lcm && !cin_left, at = punto.at, left = punto_ui_left(), n = 0, k, len, hit = 0, close = 0, bright = 1, sig, unit, dots = punto_ui_dots(&unit);
     char b[12] = "";
@@ -402,14 +408,8 @@ static void punto_ui_line(uint32_t every, uint32_t secs)
         bright = !close || !(at & 2u);
         n = 1u + at / unit;
     }
-    if (every || !run) {
-        if (!secs) b[0] = 0;
-        else if (secs < 60u) { fmt_int(b, (int32_t)secs); str_cpy(b + str_len(b), "s", 2); }
-        else {
-            fmt_int(b, (int32_t)(secs / 60u));
-            str_cpy(b + str_len(b), secs % 60u < 10u ? ":0" : ":", 3);
-            fmt_int(b + str_len(b), (int32_t)(secs % 60u));
-        }
+    if (!run) {
+        if (secs) punto_ui_secs(b, secs);
     } else fmt_int(b, (int32_t)left);
     sig = 1u << 31 | (hit ? 0u : n << 25 | bright << 24 | close << 23 | str_hash(dots, b) % 0x7FFFFFu);
     if (sig == pu.line) return;
@@ -420,7 +420,7 @@ static void punto_ui_line(uint32_t every, uint32_t secs)
         for (k = 0; k < dots; k++)               /* two rows, the lower one between */
             cv_disc(punto_ui_dot_x(k, dots), k & 1u ? 25 : 11, k < n ? 10 : 3, k < n ? bright ? PU_INK : PU_MID : PU_OFF, 0);
         len = str_len(b);
-        if (!every && run && len < 3u) cv_text_r(235, 4, TY_VL, b, close ? PU_INK : PU_MID, PU_BG);
+        if (run && len < 3u) cv_text_r(235, 4, TY_VL, b, close ? PU_INK : PU_MID, PU_BG);
         else cv_text_r(235, len < 4u ? 8 : 10, len < 4u ? TY_TX : TY_LB, b, PU_MID, PU_BG);
     }
     cv_blit(0, 64);
@@ -580,8 +580,9 @@ static void punto_ui_fx_head(void)
     cv_blit(0, 0);
 }
 /* the icons: the four gestures always, gray while off, blinking on their way in or out. At their right, and nowhere else,
- * the notices: what was just done, turned or chosen, the count to a take, the Taglio */
-static void punto_ui_top(uint32_t page, uint32_t count)
+ * the notices: what was just done, turned or chosen, the count to a take, the Taglio. Under them, in SEQ: how
+ * often the Punto comes, as the knobs set it */
+static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
 {
     static const uint8_t X[4] = {18, 46, 73, 99};
     uint32_t blink = (fm1_ms / 250u) & 1u, k, sig, sel = song.sel, lit[4], on[4];
@@ -608,8 +609,14 @@ static void punto_ui_top(uint32_t page, uint32_t count)
         if (pu.kk == 1u) fmt_int(b + k + 1u, bar = punto.klekiness); else bar = punto_ui_value(page, pu.kk - 2u, b + k + 1u);
         say = b;
     } else if (!count && on[2]) say = punto_held() ? "TAGLIO" : "RETURN";
+    else if (!count && page == PU_SEQ && secs) {
+        str_cpy(b, "PUNTO ", sizeof b);
+        punto_ui_secs(b + 6, secs);
+        say = b;
+    }
     sig = str_hash(on[0] << 16 | on[1] << 15 | on[2] << 14 | on[3] << 13 | lit[0] << 12 | lit[1] << 11 | lit[2] << 10 | (count < 4u ? count : 4u), say ? say : "");
-    sig = str_hash(sig ^ (uint32_t)(bar + 1), c) | 1u;
+    sig = str_hash(sig ^ (uint32_t)(bar + 1) << 20, c);
+    sig = sig << 1 | 1u;                         /* (never 0, and each its own) */
     if (sig == pu.top) return;
     pu.top = sig;
     cv_begin(240, 32, PU_BG);
@@ -659,11 +666,12 @@ static void punto_ui_frame(void)
     if (pu.kk > 1u && pu.kk != PU_SOUND && page < PU_CHAR) pu.kk = 0;
     if (page == PU_FX) punto_ui_fx_head();
     if (!punto_ui_map(page)) {
-        uint32_t fresh = page == PU_SEQ && !klek && st == PT_EMPTY;      /* before it is recorded: what this length does to the Punto */
         uint32_t count = st == PT_COUNT ? cin_left : st == PT_WAIT ? (punto.wait + 3u) / 4u : 0u;
-        punto_ui_top(page, count);
+        /* an empty loop: with it as it is set, before it is recorded */
+        uint32_t secs = punto_first() < NLOOP || (page == PU_SEQ && !klek) ? punto_ui_every(klek ? punto_first() : sel) : 0u;
+        punto_ui_top(page, count, secs);
         punto_ui_time(st, count);
-        punto_ui_line(fresh, fresh || punto_first() < NLOOP ? punto_ui_every(klek ? punto_first() : sel) : 0u);
+        punto_ui_line(page == PU_SEQ ? 0u : secs);
         for (k = 0; k <= KLEK; k++) punto_ui_track(k);
     }
     /* the four knobs; gray: not now */
