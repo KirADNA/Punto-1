@@ -212,3 +212,263 @@ static PU_APART void punto_toy(void)
         }
     }
 }
+
+/* EDIT: in place of the tracks, what its four knobs do to the selected sound, moving with the notes it plays.
+ * All worked out as it is drawn: nothing is kept but when the last note began and ended */
+#define PU_VIEW_Y 101u
+#define PU_VIEW_H 99u
+#define PU_VIEW_MS 50u                           /* a drawing this often: most of it is sent anew, 32 ms of SPI */
+static struct { uint32_t age, on_ms, off_ms, ms; uint8_t gate, shown, part; float lava; } pview;     /* shown: 1 + the page */
+static float punto_turns(uint32_t period) { return (float)(fm1_ms % period) / (float)period; }     /* 0..1, round and round */
+static float punto_dice(uint32_t i) { i = (i + 1u) * 2654435761u; i ^= i >> 15; return (float)((i * 2246822519u) >> 16) * (1.0f / 65536.0f); }    /* 0..1, the same for the same i */
+static void punto_view_note(void)
+{
+    const track_t *t = &trk[song.sel];
+    uint32_t i, age = 0, gate = 0;
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active) { if (t->v[i].age > age) age = t->v[i].age; gate |= t->v[i].gate; }
+    if (pview.part != song.sel) { pview.part = song.sel; pview.age = age; pview.gate = 0; pview.on_ms = pview.off_ms = fm1_ms - 60000u; }
+    if (age && age != pview.age) { pview.age = age; pview.on_ms = fm1_ms; }
+    if (pview.gate && !gate) pview.off_ms = fm1_ms;
+    pview.gate = gate != 0;
+}
+static float punto_fade(float a_second)          /* 1 as a note begins, then less: by 2^-a_second in one */
+{
+    uint32_t ms = fm1_ms - pview.on_ms;
+    return ms > 8000u ? 0 : h1_exp2(-a_second * (float)ms * 0.001f);
+}
+static void punto_view_grid(int32_t i, int32_t j, float r, uint16_t c)     /* a dot of 24 x 9; small: only the place of one */
+{
+    punto_dot(6.0f + (float)i * 9.9f, 4.5f + (float)j * 11.0f, r < 1.1f ? 1.1f : r, r <= 1.1f ? PU_OFF : c);
+}
+/* LAVA: blobs. FOLD into how many, HEAT how fast, LEAN aslant, SUB the pool */
+static void punto_view_lava(const float *k)
+{
+    float b[8][3], beat = 1.0f + 0.22f * punto_fade(6.0f), x, y;
+    uint32_t n = 2u + (uint32_t)(k[0] * 6.0f + 0.5f), q;
+    int32_t i, j;
+    for (q = 0; q < n; q++) {
+        float a = pview.lava * (0.056f + 0.08f * punto_dice(q)) + 0.334f * (float)q, h = 0.5f + 0.46f * h1_sin(a);
+        b[q][0] = 120.0f + 90.0f * h1_sin(a * 0.63f + 0.27f * (float)q) * (0.4f + 0.6f * k[0]) - (h - 0.5f) * k[2] * 150.0f;
+        b[q][1] = 8.0f + h * 82.0f;
+        b[q][2] = (24.0f - 11.0f * k[0]) * beat;
+        b[q][2] *= b[q][2] * 1.25f;
+    }
+    for (j = 0; j < 9; j++) {
+        y = 4.5f + (float)j * 11.0f;
+        if (y + 6.0f < (float)cv_top || y - 6.0f > (float)(cv_top + cv_rows)) continue;
+        for (i = 0; i < 24; i++) {
+            float v = k[3] * 1.5f * h1_exp2(-1.4427f * (94.0f - y) / (10.0f + k[3] * 26.0f)), r;
+            x = 6.0f + (float)i * 9.9f;
+            for (q = 0; q < n; q++) v += b[q][2] / ((x - b[q][0]) * (x - b[q][0]) + (y - b[q][1]) * (y - b[q][1]) + 60.0f);
+            r = (v - 0.45f) * 5.2f;
+            punto_view_grid(i, j, r > 4.8f ? 4.8f : r, v > 1.75f - 0.55f * k[1] ? PU_ACC : PU_INK);
+        }
+    }
+}
+/* INK: a brush over five notes. SLIDE from one to the next, SHAKE, PRESS its width, DRY gaps */
+static float punto_view_ink_y(float x, const float *k)
+{
+    static const uint8_t N[6] = {25, 80, 45, 100, 10, 10};
+    float p = x * 4.0f, u, s, y;
+    int32_t i = (int32_t)p;
+    if (i > 3) i = 3;
+    u = p - (float)i;
+    s = h1_sat(u / (0.04f + 0.9f * k[0]));
+    s = 1.0f - (1.0f - s) * (1.0f - s);
+    y = (float)N[i] + ((float)N[i + 1] - (float)N[i]) * s;
+    y = 86.0f - y * 0.70f + h1_sin(x * 7.32f - punto_turns(691)) * k[1] * k[1] * 12.0f * h1_sat(u * 3.0f);
+    return y > 88.0f ? 88.0f : y < 9.0f ? 9.0f : y;
+}
+static void punto_view_ink(const float *k)
+{
+    uint32_t i, j;
+    float w, x, y;
+    for (i = 0; i < 48u; i++) {
+        x = (float)i * (1.0f / 47.0f); y = punto_view_ink_y(x, k);
+        w = 2.0f + 7.0f * k[2] * (0.7f + 0.3f * h1_sin(0.11f * (float)i));
+        if (punto_dice(i + 3u) >= k[3] * 0.75f) punto_dot(6.0f + x * 228.0f, y, w, PU_INK);
+        else for (j = 0; j < 4u; j++)
+            punto_dot(6.0f + x * 228.0f + (punto_dice(i * 9u + j) - 0.5f) * 8.0f, y + (punto_dice(i * 5u + j + 700u) - 0.5f) * w * 2.6f, 1.2f, PU_MID);
+    }
+    x = punto_turns(4000);
+    punto_dot(6.0f + x * 228.0f, punto_view_ink_y(x, k), 5.0f + 4.0f * k[2] + 2.0f * punto_fade(6.0f), PU_ACC);
+}
+/* URCHIN: spines. RATIO how many, DEPTH how long, FUZZ in disorder, TAIL how long they stay out after a note */
+static void punto_view_urchin(const float *k)
+{
+    float e = punto_fade(7.9f - 7.2f * k[3]), a, s, c, len, d, j, y;
+    uint32_t n = 5u + (uint32_t)(k[0] * 19.0f + 0.5f), i, q, m;
+    for (i = 0; i < n; i++) {
+        a = (float)i / (float)n + punto_turns(120000);
+        s = h1_sin(a); c = h1_sin(a + 0.25f);
+        len = (8.0f + 62.0f * k[1]) * (0.45f + 0.55f * e) * (0.8f + 0.2f * h1_sin(0.382f * (float)i + 0.25f));
+        m = (uint32_t)(len * (1.0f / 7.0f) + 0.5f);
+        if (m < 2u) m = 2;
+        for (q = 1; q <= m; q++) {
+            float u = (float)q / (float)m;
+            d = 13.0f + u * len;
+            j = k[2] * k[2] * 9.0f * u;
+            y = 48.0f + s * (d > 46.0f ? 46.0f : d) + j * (punto_dice(i * 31u + q * 7u + fm1_ms / 70u) - 0.5f);
+            punto_dot(120.0f + c * d * 1.1f + j * (punto_dice(i * 31u + q * 7u + fm1_ms / 70u + 900u) - 0.5f), y, 3.6f * (1.0f - 0.62f * u), q == m ? PU_ACC : PU_INK);
+        }
+    }
+    e = 1.0f + 0.16f * e;
+    punto_dot(120, 48, 3.2f, PU_INK);
+    for (i = 0; i < 6u; i++) punto_dot(120.0f + 7.0f * e * h1_sin((float)i / 6.0f + 0.25f), 48.0f + 7.0f * e * h1_sin((float)i / 6.0f), 3.2f, PU_INK);
+}
+/* PIP: its square wave. SHAPE narrower, WOBBLE, ZAP the bend it begins with, CRUSH into blocks */
+static void punto_view_pip(const float *k)
+{
+    float ph = 0, z = (k[2] - 0.5f) * 2.0f, duty = 0.5f - 0.2f * k[0];
+    int32_t x, st = 4 + 4 * (int32_t)(k[3] * k[3] * 2.0f + 0.5f), was = 1, at = (int32_t)(punto_turns(2000) * 240.0f) / st * st, y, yy, mark = 17;
+    for (x = 0; x < 240; x++) {
+        float u = (float)x * (1.0f / 240.0f), up = k[1] * k[1] * 0.75f * h1_sin(u * 3.5f - punto_turns(1005)) * h1_sat(u * 4.0f);
+        int32_t on;
+        uint16_t c;
+        if (z > 0.06f) up += z * 2.1f * h1_exp2(-13.0f * u); else if (z < -0.06f) up += z * 1.5f * h1_exp2(-10.0f * u);
+        ph += h1_exp2(up) * (1.0f / 44.0f);
+        ph -= h1_floor(ph);
+        if (x % st) continue;
+        on = ph < duty;
+        c = x < 60 && (z > 0.06f || z < -0.06f) ? PU_ACC : PU_INK;
+        y = on ? 17 : 77;
+        if (on != was) for (yy = 17; yy <= 77; yy += st) cv_rect(x, yy, st - 1, st - 1, c);
+        cv_rect(x, y, st - 1, st - 1, c);
+        if (on) for (yy = 17 + st; yy < 77; yy += 8) punto_dot((float)(x + st / 2), (float)yy, 1.1f, PU_OFF);
+        if (x == at) mark = y;
+        was = on;
+    }
+    cv_rrect(at - 1, mark - 2, st + 4, st + 4, 2, PU_ACC, PU_BG);
+}
+/* HAUNT: FOG, DREAD its shadow comes away, SHIVER, DEPTH it sinks and darkens */
+static void punto_view_haunt(const float *k)
+{
+    float q = punto_turns(60000), tr = k[2] * (h1_sin(punto_turns(295)) + h1_sin(punto_turns(195))) * 2.6f, o = 3.0f + 22.0f * k[1], cy = 37.0f + 30.0f * k[3], big = 1.0f + 0.15f * punto_fade(3.0f);
+    int32_t i, j;
+    for (j = 0; j < 9; j++)
+        for (i = 0; i < 24; i++) {
+            float x = 6.0f + (float)i * 9.9f, y = 4.5f + (float)j * 11.0f, u = (float)i, w = (float)j, v, r, d1, d2;
+            uint16_t c = PU_MID;
+            if (y + 6.0f < (float)cv_top || y - 6.0f > (float)(cv_top + cv_rows)) continue;
+            v = (h1_sin(u * 0.067f + q * 5.0f + w * 0.08f) + h1_sin(u * 0.03f - q * 3.0f + w * 0.143f) + h1_sin(w * 0.127f + q * 2.0f + u * 0.011f)) * (1.0f / 6.0f) + 0.5f;
+            r = (v * k[0] * 1.5f - 0.12f) * 4.4f;
+            if (r > 4.2f) r = 4.2f;
+            d1 = 22.0f * big - (float)punto_root((int32_t)((x - 120.0f + o - tr) * (x - 120.0f + o - tr) + (y - cy) * (y - cy)));
+            d2 = 20.0f - (float)punto_root((int32_t)((x - 120.0f - o + tr) * (x - 120.0f - o + tr) + (y - cy - 8.0f * k[1]) * (y - cy - 8.0f * k[1])));
+            if (d2 > 0 && k[1] > 0.05f) r = h1_min(4.4f, 1.6f + 0.22f * d2);
+            if (d1 > 0) { r = h1_min(4.8f, 2.0f + 0.3f * d1); c = d1 > 9.0f ? PU_ACC : PU_INK; }
+            else if (d2 <= 0 && y > 99.0f - 46.0f * k[3]) { r *= 1.0f - 0.75f * k[3]; c = PU_OFF; }
+            punto_view_grid(i, j, r, c);
+        }
+}
+/* the filter as it lets through, low to high; and a note: up for ATK, on while it is held, down for REL */
+static void punto_view_filter(const uint8_t *v)
+{
+    float k0 = (float)v[PS_CUT] * 0.01f, k1 = (float)v[PS_RES] * 0.01f, fc = 0.08f + 0.95f * k0, q = 1.0f / (0.8f + 3.6f * k1), wa, wr, x1, x2, x3, x, y;
+    uint32_t own = !v[PS_REL] || song.sel == KLEK, hot = pu.kk, rise = 20u + (uint32_t)v[PS_ATK] * v[PS_ATK] / 5u, fall = own ? 200u : 100u + (uint32_t)v[PS_REL] * v[PS_REL] / 5u, on = fm1_ms - pview.on_ms, off = fm1_ms - pview.off_ms;
+    int32_t i, j, h;
+    for (i = 0; i < 14; i++) {
+        float a = ((float)i + 0.5f) * (1.0f / 14.0f), w = h1_exp2((a - fc) * 7.0f), g = (1.0f - w * w) * (1.0f - w * w) + w * w * q * q;
+        h = 9;                                   /* 4.3 / the root of g, whole, at most 9 */
+        while (h > 0 && ((float)h - 0.5f) * ((float)h - 0.5f) * g > 18.5f) h--;
+        for (j = 0; j < 9; j++)
+            punto_view_grid(i, 8 - j, j < h ? 4.2f : 0, (a > fc - 0.06f && a < fc + 0.06f) || hot == 2u || hot == 3u ? PU_ACC : PU_INK);
+    }
+    wa = 2.0f + 0.34f * (float)v[PS_ATK]; wr = own ? 12.0f : 2.0f + 0.38f * (float)v[PS_REL];
+    x1 = 152.0f + wa; x2 = x1 + 8.0f; x3 = x2 + wr;
+#define PU_LIFE(X) ((X) < x1 ? ((X) - 152.0f) / wa : (X) < x2 ? 1.0f : (X) < x3 ? (x3 - (X)) / wr * ((x3 - (X)) / wr * 0.6f + 0.4f) : 0)
+    for (i = 0; i < 15; i++) {
+        x = 152.0f + 5.8f * (float)i;
+        y = PU_LIFE(x) * 78.0f;
+        for (h = 0; h == 0 || (float)h < y; h += 9) punto_dot(x, (h ? 91.0f : 94.0f) - (float)h, 1.2f, PU_OFF);
+    }
+    for (x = 152.0f; x < x3; ) {
+        float n = x + (x < x1 ? wa * 0.125f : x < x2 ? 4.0f : wr * 0.125f), y0, y1, dx, dy, l;
+        uint16_t c = x < x1 - 0.01f ? hot == 4u ? PU_ACC : PU_INK : x < x2 - 0.01f ? PU_INK : own ? PU_OFF : hot == 5u ? PU_ACC : PU_INK;
+        if (x < x1 && n > x1 - 0.01f) n = x1;
+        if (n > x3 - 0.01f) n = x3;
+        y0 = 91.0f - PU_LIFE(x) * 78.0f; y1 = 91.0f - PU_LIFE(n) * 78.0f;
+        dx = n - x; dy = y1 - y0;
+        l = (float)punto_root((int32_t)((dx * dx + dy * dy) * 256.0f)) * (1.0f / 16.0f);
+        if (l > 0.1f) punto_box((x + n) * 0.5f, (y0 + y1) * 0.5f, l * 0.5f, 0, 1.9f, dx / l, dy / l, c);
+        x = n + 0.001f;
+    }
+    /* where the last note is */
+    if (pview.gate) x = on < rise ? 152.0f + wa * (float)on / (float)rise : x1 + 4.0f;
+    else if (off < fall) x = x2 + wr * (float)off / (float)fall;
+    else return;
+    punto_dot(x, 91.0f - PU_LIFE(x) * 78.0f, 6.0f, PU_ACC);
+#undef PU_LIFE
+}
+/* a note and what follows it: FUZZ its edge, DELAY how many come after, in time, REVERB the dust, CHORUS its doubles */
+static void punto_view_fx(const uint8_t *v)
+{
+    static const uint8_t T[PD_DIVS] = {3, 4, 6, 8, 9, 12};       /* the delay's times, in twelfths of a quarter */
+    float fu = (float)v[PS_FUZZ] * 0.01f, de = (float)v[PS_DELAY] * 0.01f, re = (float)v[PS_REVERB] * 0.01f, ch = (float)v[PS_CHORUS] * 0.01f, r, e = 0.45f + 0.55f * punto_fade(4.3f - 2.9f * re);
+    uint32_t i, on = fm1_ms - pview.on_ms, step = 60000u / (uint32_t)song.g[G_BPM] * T[psnd.m[PM_TIME]] / 12u;
+    int32_t n = 1 + (int32_t)(de * 5.0f + 0.5f), q, x, y;
+    for (i = 0; i < 150u; i++) {
+        float px = punto_dice(i) * 240.0f, py = punto_dice(i + 500u) * 98.0f, dx = px - 46.0f, dy = (py - 48.0f) * 1.4f;
+        r = (re * 1.25f - (float)punto_root((int32_t)(dx * dx + dy * dy)) * (1.0f / 210.0f)) * 5.0f * e;
+        punto_dot(px, py, r < 0.9f ? 0.9f : r > 3.0f ? 3.0f : r, r > 0.9f ? PU_MID : PU_LOW);
+    }
+    for (q = n - 1, r = 22.0f; q > 0; q--) r *= 0.74f;
+    for (q = n - 1; q >= 0; q--, r *= 1.0f / 0.74f) {
+        uint32_t late = (uint32_t)q * step;
+        float cx = 46.0f + 36.0f * (float)q, big = r * (1.0f + (on >= late && on - late < 2000u ? 0.18f * h1_exp2(-10.0f * (float)(on - late) * 0.001f) : 0)), o = ch * 7.0f * h1_sin(punto_turns(1634) + 0.16f * (float)q);
+        int32_t m = (int32_t)(big * 1.45f) + 9;
+        for (y = 48 - m; y <= 48 + m; y++) {
+            if (y < (int32_t)cv_top || y >= (int32_t)(cv_top + cv_rows)) continue;
+            for (x = (int32_t)cx - m; x <= (int32_t)cx + m; x++) {
+                uint32_t p;
+                uint16_t *at;
+                if ((uint32_t)x >= 240u) continue;
+                at = &cv_px[((uint32_t)y - cv_top) * cv_w + (uint32_t)x];
+                for (p = ch > 0.03f ? 0u : 2u; p < 3u; p++) {    /* the doubles, then itself */
+                    float dx = (float)x + 0.5f - cx - (p == 0u ? o : p == 1u ? -o : 0), dy = (float)y + 0.5f - 48.0f, d2 = dx * dx + dy * dy, w = big, a;
+                    if (fu > 0.02f && d2 > 9.0f) {       /* nine teeth: the side of a chord turned nine times */
+                        float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, t = ax > ay ? ay / ax : ax / ay, g;
+                        t = t * (0.1577f - 0.0327f * t * t);     /* its angle, in turns */
+                        if (ay > ax) t = 0.25f - t;
+                        if (dx < 0) t = 0.5f - t;
+                        if (dy < 0) t = -t;
+                        g = t * 9.0f + punto_turns(3960) * 9.0f;
+                        g -= h1_floor(g);
+                        g = (g < 0.5f ? g : 1.0f - g) * 4.0f - 1.0f;     /* -1..1 */
+                        w = big * (1.0f + 0.40f * fu * g);
+                    }
+                    a = (w * w - d2) * 0.5f / w + 0.5f;
+                    if (a <= 0) continue;
+                    *at = swap16(mix565(swap16(*at), p == 0u ? PU_OFF : p == 1u ? PU_MID : q ? PU_INK : PU_ACC, a >= 1.0f ? 32u : (uint32_t)(a * 32.0f)));
+                }
+            }
+        }
+    }
+}
+static PU_APART void punto_view(uint32_t page)
+{
+    float k[4];
+    uint32_t i, top, ms = fm1_ms - pview.ms;
+    punto_view_note();
+    if (pview.shown == page + 1u && ms < PU_VIEW_MS) return;
+    pview.ms = fm1_ms;
+    pview.shown = (uint8_t)(page + 1u);
+    for (i = 0; i < 4u; i++) k[i] = (float)trk[song.sel].p[P_E1 + i] * 0.01f;
+    if (ms > 100u) ms = 100;
+    if (page == PU_CHAR) pview.lava += (float)ms * 0.001f * (0.4f + 3.4f * k[1]);
+    if (pview.lava > 10000.0f) pview.lava = 0;
+    for (top = 0; top < PU_VIEW_H; top += cv_rows) {
+        cv_begin_band(240, PU_VIEW_H, PU_BG, top);
+        if (page == PU_EDIT) punto_view_filter(psnd.v[song.sel]);
+        else if (page == PU_EDIT2) punto_view_fx(psnd.v[song.sel]);
+        else switch (h1_synth((uint32_t)trk[song.sel].p[P_E0])) {
+        case H1_LAVA: punto_view_lava(k); break;
+        case H1_INK: punto_view_ink(k); break;
+        case H1_URCHIN: punto_view_urchin(k); break;
+        case H1_PIP: punto_view_pip(k); break;
+        default: punto_view_haunt(k);
+        }
+        cv_blit_band(0, PU_VIEW_Y);
+    }
+}

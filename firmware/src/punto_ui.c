@@ -23,6 +23,7 @@
  *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
  *           the next tap or another page. The knobs: the delay's time and repeats, the reverb's size and tone
+ * EDIT's pages show the sound in place of the tracks (punto_draw.c).
  * The screen, from the top: what is on (Storto, Mantra, Taglio, the quarter tone) and, for a moment, what was just
  * done, turned or chosen; the selected track's time and what it does, the Punto coming, the four tracks, the four knobs */
 /* not inlined into the main loop: its frame lies under the longest calls there are (tools/stack_budget.py) */
@@ -631,7 +632,7 @@ static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
         str_cpy(b, "PUNTO ", sizeof b);
         punto_ui_secs(b + 6, secs);
         say = b;
-    }
+    } else if (!count && page >= PU_CHAR && pu.sound[sel]) say = PUNTO_SOUND[sel][pu.sound[sel] - 1u].name;
     sig = str_hash(on[0] << 16 | on[1] << 15 | on[2] << 14 | on[3] << 13 | lit[0] << 12 | lit[1] << 11 | lit[2] << 10 | (count < 4u ? count : 4u), say ? say : "");
     sig = str_hash(sig ^ (uint32_t)(bar + 1) << 20, c);
     sig = sig << 1 | 1u;                         /* (never 0, and each its own) */
@@ -694,8 +695,12 @@ static void punto_ui_frame(void)
         punto_ui_top(page, count, secs);
         punto_ui_time(st, count);
         punto_ui_line(page == PU_SEQ ? 0u : secs);
-        for (k = 0; k <= KLEK; k++) punto_ui_track(k);
-    }
+        if (page >= PU_CHAR) punto_view(page);
+        else {
+            if (pview.shown) { pview.shown = 0; lcd_fill(0, PU_VIEW_Y, 240, PU_VIEW_H, PU_BG); }
+            for (k = 0; k <= KLEK; k++) punto_ui_track(k);
+        }
+    } else pview.shown = 0;
     /* the four knobs; gray: not now */
     if (page >= PU_CHAR)
         for (k = 0; k < 4u; k++) punto_ui_value(page, k, v[k]);
@@ -719,11 +724,11 @@ static void punto_ui_frame(void)
     if (page == PU_LOOK) {
         cv_text(12, 4, TY_LB, PU_LABEL[page][0], PU_MID);
         cv_text(12, 21, TY_LB, PU_THEME[punto.theme].name, PU_INK);
-        cv_text(92, 4, TY_LB, PU_LABEL[page][1], PU_MID);
-        cv_text(92, 21, TY_LB, PU_TOY[punto.toy], PU_INK);
+        cv_text(86, 4, TY_LB, PU_LABEL[page][1], PU_MID);
+        cv_text(86, 21, TY_LB, PU_TOY[punto.toy], PU_INK);
         for (k = 0; k < 3u; k++) {
-            cv_disc(178 + (int32_t)k * 21, 20, 17, k == 0u ? PU_BG : k == 1u ? PU_INK : PU_ACC, 0);
-            if (!k) cv_disc(178, 20, 17, PU_MID, 1);
+            cv_disc(186 + (int32_t)k * 19, 20, 15, k == 0u ? PU_BG : k == 1u ? PU_INK : PU_ACC, 0);
+            if (!k) cv_disc(186, 20, 15, PU_MID, 1);
         }
     } else if (page == PU_SEQ && klek)
         cv_text_c(138, 12, TY_LB, "follows the first loop", PU_MID, PU_BG);
@@ -782,6 +787,7 @@ static PU_APART void punto_ui_draw(void)
         pu.force = pu.map = 0;
         pu.top = pu.line = 0;
         pu.cred_at = 0;
+        pview.shown = 0;
         gfx_forget();
     }
     punto_ui_frame();
