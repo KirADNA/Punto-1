@@ -182,7 +182,8 @@ static void choose_on(uint32_t p, uint32_t t, uint32_t k)
 {
     psnd.trim[p] = PUNTO_SOUND[t][k].gain;
     host_preset(&trk[p], PUNTO_SOUND[t][k].engine, PUNTO_SOUND[t][k].preset);
-    punto_one_voice(&trk[p]);
+    psnd.v[p][PS_FUZZ] = 0;
+    punto_dress(p, &PUNTO_SOUND[t][k], 0);
 }
 static void choose(uint32_t t, uint32_t k) { choose_on(0, t, k); }
 static void h1(uint32_t model)                   /* its preset if it has one, on part 0 */
@@ -226,7 +227,36 @@ static int test_lists(void)
         names &= strlen(PUNTO_SOUND[t][k].name) < 24;
     }
     snprintf(b, sizeof b, "PRESETS: %u, %u, %u sounds, %u kits, one level (%.0f..%.0f)", punto_sounds(0), punto_sounds(1), punto_sounds(2), punto_sounds(3), lo, hi);
-    bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(1) == 8 && punto_sounds(2) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.8);
+    bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(1) == 10 && punto_sounds(2) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.8);
+    /* the guitars: one sound, the second through the fuzz, which stays the player's once they move it */
+    static float clean[FS];
+    double dd = 0, ee = 0;
+    for (uint32_t k = 0; k < 2; k++) {
+        reset(ENGI_FM6); choose(1, k); run(0.1); npcm = 0; input_on(&trk[0], 52, 100); run(1);
+        if (!k) memcpy(clean, pcm, sizeof clean);
+    }
+    for (uint32_t i = 0; i < FS; i++) { dd += (pcm[i] - clean[i]) * (pcm[i] - clean[i]); ee += clean[i] * clean[i]; }
+    int own = psnd.v[0][PS_FUZZ] == 60;
+    punto_dress(0, &PUNTO_SOUND[1][2], &PUNTO_SOUND[1][1]); own &= psnd.v[0][PS_FUZZ] == 0;
+    psnd.v[0][PS_FUZZ] = 30; punto_dress(0, &PUNTO_SOUND[1][1], &PUNTO_SOUND[1][2]); punto_dress(0, &PUNTO_SOUND[1][0], &PUNTO_SOUND[1][1]);
+    snprintf(b, sizeof b, "Dirty Guitar is not the clean one (%.2f), its FUZZ goes with it", sqrt(dd / ee));
+    bad += check(b, own && psnd.v[0][PS_FUZZ] == 30 && dd > ee * 0.1);
+    /* Klek's kits: a beat as loud on each; Analogica is not the 808, and leaves nothing on it */
+    static float kit[2][FS];
+    static const uint8_t HIT[] = {36, 42, 38, 42, 36, 42, 38, 46};
+    double klo = 1e9, khi = 0; dd = ee = 0;
+    for (uint32_t k = 0; k < punto_sounds(KLEK) + 1; k++) {
+        uint32_t what = k < punto_sounds(KLEK) ? k : 0;
+        reset(ENGI_FM6); if (what != k) choose_on(KLEK, KLEK, 2);
+        choose_on(KLEK, KLEK, what); run(0.1); npcm = 0;
+        for (uint32_t i = 0; i < 8; i++) { trk_note_on(&trk[KLEK], HIT[i], 100); run(0.125); }
+        double l = level(0, 1); klo = fmin(klo, l); khi = fmax(khi, l);
+        if (k == 0 || k == 2) memcpy(kit[k / 2], pcm, sizeof kit[0]);
+    }
+    for (uint32_t i = 0; i < FS; i++) { dd += (kit[1][i] - kit[0][i]) * (kit[1][i] - kit[0][i]); ee += kit[0][i] * kit[0][i]; }
+    snprintf(b, sizeof b, "the kits: one level (%.0f..%.0f), Analogica its own (%.2f)", klo, khi, sqrt(dd / ee));
+    int8_t left = 0; for (uint32_t i = 0; i < 16; i++) for (uint32_t j = 0; j < 4; j++) left |= drum_patch[KLEK].c[i][j];
+    bad += check(b, khi < klo * 1.5 && dd > ee * 0.1 && !left && trk[KLEK].p[P_E7] == 0);
     /* a loud sound follows a soft one's trim only from its own notes on */
     reset(ENGI_FM6); choose(0, 0); run(0.1); input_on(&trk[0], 41, 100); run(0.5); npcm = 0; run(0.05); double was = peak();
     choose(0, 1); npcm = 0; run(0.05);
@@ -242,6 +272,7 @@ static int test_lists(void)
             else if (k < H1_METAL || k >= H1_SEANCE) for (uint32_t i = 0; i < 4; i++) trk[0].p[P_E1 + i] = 0;    /* no slide, no wind */
             else if (k == H1_CHAOS) trk[0].p[P_E2] = 0;
             else if (k == H1_LEAP) trk[0].p[P_E2] = 0;
+            for (uint32_t n = 0; n < NVOICE; n++) h1_more[0][n].rng = 1000;     /* (GLITCH jumps by chance) */
             h1_last[0] = 0;
             run(0.5); npcm = 0; input_on(&trk[0], 57 + 7 * o, 100); run(0.6);
             f[o] = remainder(12 * log2(pitch() / 440) + 69 - (57 + 7 * o), 12);     /* (HOLLOW and QUAKE have an octave more below) */
@@ -282,7 +313,8 @@ static int test_lists(void)
     snprintf(b, sizeof b, "SLIDE: from one note to the next (%.1f, then %.1f)", early, late);
     bad += check(b, early > 57.3 && early < 68.5 && fabs(late - 69) < 0.2);
     uint32_t whole = 0, tried = 0, least = 3;
-    for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < 8; q += q == 2 ? 1 : 2) {
+    for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < punto_sounds(2); q++) {
+        if (PUNTO_SOUND[2][q].engine == ENGI_PROPHET && PUNTO_SOUND[2][q].preset == 149) continue;     /* (Busted and Dusted: one note at a time) */
         uint32_t c = chord_left(i, l, q);
         whole += c == 3; tried++; least = c < least ? c : least;
     }

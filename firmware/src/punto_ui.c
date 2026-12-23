@@ -65,7 +65,7 @@ static void punto_ui_sound(uint32_t t, uint32_t n)
     psnd.trim[t] = s->gain;                      /* (first: a note right after it must have it) */
     undo_depth++;                                /* (Melodee's undo is not here) */
     engine_load_of(&trk[t], s->engine, s->preset);
-    punto_one_voice(&trk[t]);
+    punto_dress(t, s, pu.sound[t] ? &PUNTO_SOUND[t][pu.sound[t] - 1u] : 0);
     undo_depth--;
     pu.sound[t] = (uint8_t)(n + 1u);
 }

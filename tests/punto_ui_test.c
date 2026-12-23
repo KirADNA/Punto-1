@@ -170,7 +170,13 @@ int main(int argc, char **argv)
     p_turn(EN_SELECT, 2); p_turn(EN_PRESET, 1); shot("gc_special"); int sp = pu.sound[2] == 2 && pu.sound[0] == 1;
     p_turn(EN_SELECT, 1); p_turn(EN_PRESET, 1); shot("gd_kit");
     bad += pcheck(".. each track its own list, Klek his kits", sp && pu.sound[KLEK] == 2 && trk[KLEK].eng_req == ENGI_DRUM && trk[KLEK].preset == 1);
-    p_turn(EN_SELECT, -1); p_tap(B_HOME);
+    p_turn(EN_PRESET, 1); shot("gg_analogica"); int own = trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] < 0;
+    p_turn(EN_PRESET, -2); own &= trk[KLEK].p[P_E7] == 0 && !drum_patch[KLEK].c[D9_CH][2];
+    bad += pcheck("Analogica: its own drums, gone with the next kit", own);
+    p_turn(EN_SELECT, -2); int guitar = pu.sound[1] == 1; p_turn(EN_PRESET, 1); guitar &= psnd.v[1][PS_FUZZ] == 60; shot("gh_dirty");
+    p_turn(EN_PRESET, 1); guitar &= psnd.v[1][PS_FUZZ] == 0; p_turn(EN_PRESET, -2);
+    bad += pcheck("Dirty Guitar: its fuzz comes and goes with it", guitar);
+    p_turn(EN_SELECT, 1); p_tap(B_HOME);
     p_turn(EN_PRESET, 4); p_tap(B_EDIT); p_run(1300); p_frame(); shot("ge_void");
     bad += pcheck("a HAUNT sound: its own names", pu.sound[2] == 6 && punto_ui_page() == PU_CHAR && !strcmp(h1_desc(&trk[2], 3)->label, "SHIVER"));
     p_turn(EN_PRESET, 100); p_run(1300); p_frame(); shot("gf_noise");
