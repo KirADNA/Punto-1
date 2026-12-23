@@ -36,6 +36,7 @@ EXPORT(web_boot) void web_boot(uint32_t master)       /* main.c melodee_init, as
     cz_init();
     ui_power_on();
     song.ntrk = NPART;
+    song.batt_raw = 600;                               /* (no battery here: a full one) */
     song.master_q12 = (master * master) >> 8;
     settings.palette = UI_DEFAULT_INDEX;
     palette_set(settings.palette);

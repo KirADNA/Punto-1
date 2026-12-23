@@ -446,5 +446,32 @@ int main(int argc, char **argv)
     uint32_t quiet = view_hash(); fm1_in.notes = host_notes = 1u << 5; p_run(60); p_frame(); seen &= view_hash() != quiet && pview.gate; fm1_in.notes = host_notes = 0; p_run(60); p_frame(); seen &= !pview.gate;
     p_tap(B_HOME); p_frame(); uint32_t left = 0; for (uint32_t y = 101; y < 200; y += 1) if (y >= 198 || y == 149) for (uint32_t x = 0; x < 240; x++) left += at_px(x, y) != PU_BG;
     bad += pcheck(".. the filter, a note's life, the effects: each knob, and the notes played; nothing left behind", seen && !left);
+    /* the second look at everything (v0.2) */
+    punto.req = PTQ_CLEAR_ALL; p_run(3000); p_frame(); song.sel = 0; pu.page = PU_HOME;
+    for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 4, punto.loop[k].div = 1, punto.loop[k].bars = 1;
+    for (uint32_t k = 0; k < 2; k++) { song.sel = (uint8_t)k; p_tap(B_REC); for (uint32_t i = 0; i < 900 && punto.loop[k].state != PT_PLAY; i++) { p_run(10); p_frame(); } }
+    song.sel = 0; int two = punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_PLAY;
+    p_press(B_REC); p_run(300); p_turn(EN_SELECT, 1); for (uint32_t i = 0; i < 60; i++) { p_run(100); p_frame(); } let_go();
+    bad += pcheck("REC held while SELECT moves on: nothing is cleared", two && song.sel == 1 && punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_PLAY);
+    p_press(B_REC); for (uint32_t i = 0; i < 17; i++) { p_run(100); p_frame(); } let_go();
+    bad += pcheck(".. held on its own loop it still clears that one", punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_EMPTY);
+    static const int32_t RAW[] = {600, 575, 540, 500}; int batt = 1;
+    for (uint32_t from = 0; from < 5; from++) for (uint32_t i = 0; i < 4; i++) {
+        static const uint8_t PAGE[] = {PU_HOME, PU_SEQ, PU_GLO, PU_LOOK, PU_EDIT};
+        pu.page = PAGE[from]; pu.fx_lock = from == 0u && i == 3u; song.batt_raw = RAW[i]; p_run(1600); p_frame();
+        uint32_t lock = pu.fx_lock; p_press(B_GLO); batt &= !pu.say; for (uint32_t k = 0; k < 14; k++) { p_run(50); p_frame(); }
+        batt &= pu.say && !strncmp(pu.say, "BATTERY ", 8) && pu.say[8] == (char)('3' - i) && pu.page == PAGE[from] && pu.fx_lock == lock && text_w(TY_LB, pu.say) <= PU_SAY_W;
+        if (!from && !i) shot("x_batteria");
+        let_go(); p_run(1600); p_frame(); batt &= !pu.say && pu.page == PAGE[from];
+    }
+    pu.fx_lock = 0; pu.page = PU_HOME; p_tap(B_GLO); int tap = pu.page == PU_GLO && !pu.say; p_tap(B_GLO); tap &= pu.page == PU_LOOK; p_tap(B_GLO); tap &= pu.page == PU_CRED; p_tap(B_HOME);
+    p_press(B_GLO); p_turn(EN_K4, 1); p_run(900); p_frame(); tap &= pu.page == PU_GLO && !pu.say; let_go(); p_tap(B_HOME);
+    usb.config = 1; p_press(B_GLO); p_run(700); p_frame(); batt &= pu.say && !strcmp(pu.say, "USB POWER"); usb.config = 0; let_go();
+    bad += pcheck("GLO held: the battery, and the page it was on; a tap is as before", batt && tap);
+    p_run(1600); p_frame(); recording_full = 1; p_frame();
+    bad += pcheck("a note there was no memory for: it says so", pu.say && !strcmp(pu.say, "MEMORY FULL"));
+    settings_screen = 2; settings_click = CLICK_ON; p_run(10); p_frame(); fm1_ms += 6u * 60000u; p_frame(); p_frame();
+    bad += pcheck("Melodee's screen sleep and click are not in force here", scrn.st == SCR_ON && !kb_asleep && !click_wanted());
+    settings_screen = settings_click = 0;
     return bad != 0;
 }

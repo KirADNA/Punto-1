@@ -19,6 +19,7 @@
  *   GLO     KNOB 1 how much the keys and buttons glow, 1..3, KNOB 2 the swing, KNOB 3 the key, semitones up or down for
  *           the loops and the keyboard, KNOB 4 the tempo
  *           GLO again: KNOB 1 the theme, KNOB 2 SEQ's toy; again: the credits
+ *           held 0.6 s: what is left in the battery, and the page stays the one it was
  *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
  *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
@@ -38,7 +39,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_OFF pc.off                             /* an icon that is off */
 #define PU_RED 0xF800u
 #ifndef PUNTO_VERSION
-#define PUNTO_VERSION "v0.1"
+#define PUNTO_VERSION "v0.2"
 #endif
 #define PU_HOLD_MS 1500u
 #define PU_ALL_MS 5000u
@@ -47,6 +48,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_TAP_MS 400u
 #define PU_SAVE_MS 1000u                         /* SAVE held: everything saved */
 #define PU_SAY_MS 1500u
+#define PU_BATT_MS 600u                          /* GLO held: the battery */
 #define PU_SAY_W 121                             /* the room for a notice, at the icons' right */
 #define PU_SOUND 9u                              /* pu.kk: a sound chosen */
 enum { PU_HOME, PU_SEQ, PU_GLO, PU_LOOK, PU_CHAR, PU_EDIT, PU_EDIT2, PU_FX, PU_CRED };
@@ -59,7 +61,8 @@ static struct {
     uint32_t top, line;                          /* what the icons' and the Punto's lines show: drawn when it changes; 0: anew */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
     uint8_t save_down;                           /* SAVE is down, 2: and has done it */
-    uint32_t save_ms, say_ms;
+    uint8_t glo_down, glo_page, glo_lock;        /* GLO is down, 2: and shows the battery; the page and FX lock it found */
+    uint32_t save_ms, say_ms, glo_ms;
     const char *say;                             /* what became of it */
     uint8_t theme;                               /* 1..: PU_THEME's on the screen */
     uint8_t intro;                               /* the power-on's dots: 0 to come, 1 now, 2 done */
@@ -142,6 +145,15 @@ static void punto_ui_storto(void)
         if (turn) pu.say = say + 7; else { say[6] = 0; pu.say = say; }
     } else pu.say = say;
 }
+/* the battery as Melodee measures it: three steps, there is no finer scale to trust. On USB: the cable feeds it */
+static const char *punto_ui_battery(void)
+{
+    static char say[12] = "BATTERY 0/3";
+    if (usb.config && !usb.suspended) return "USB POWER";
+    if (!song.batt_raw) return "BATTERY ?";
+    say[8] = (char)('0' + batt_level());
+    return say;
+}
 static PU_APART void punto_ui_input(void)
 {
     uint32_t pressed, notes, k, rec, both, page;
@@ -176,8 +188,10 @@ static PU_APART void punto_ui_input(void)
         pu.kk_ms = fm1_ms;
     }
     k = punto_busy();
-    if (s[EN_SELECT] && (k == NLOOP || punto.loop[k].state == PT_DUB))
+    if (s[EN_SELECT] && (k == NLOOP || punto.loop[k].state == PT_DUB)) {
         song.sel = (uint8_t)clamp((int32_t)song.sel + s[EN_SELECT], 0, KLEK);
+        pu.rec_down = 0;                         /* (REC still held was for the other one: it clears nothing here) */
+    }
     if (s[EN_ALGO]) {
         punto.klekiness = (uint8_t)clamp((int32_t)punto.klekiness + accel(EN_ALGO, s[EN_ALGO], 100), 0, 100);
         pu.kk = 1;
@@ -185,6 +199,7 @@ static PU_APART void punto_ui_input(void)
     }
     if (fm1_ms - pu.kk_ms >= PU_KK_MS) pu.kk = 0;
     page = pu.page;
+    if ((pressed >> panel.btn[B_GLO]) & 1u) { pu.glo_down = 1; pu.glo_ms = fm1_ms; pu.glo_page = pu.page; pu.glo_lock = pu.fx_lock; }
     if ((pressed >> panel.btn[B_HOME]) & 1u) page = PU_HOME;
     if ((pressed >> panel.btn[B_SEQ]) & 1u) page = PU_SEQ;
     if ((pressed >> panel.btn[B_GLO]) & 1u) page = pu.fx_lock ? PU_GLO : page == PU_GLO ? PU_LOOK : page == PU_LOOK ? PU_CRED : PU_GLO;
@@ -194,6 +209,13 @@ static PU_APART void punto_ui_input(void)
         pu.fx_lock = pu.kk = 0;
         pu.cred = 0;
     }
+    if (!((fm1_in.buttons >> panel.btn[B_GLO]) & 1u) || (pu.glo_down == 1u && (pressed & ~(1u << panel.btn[B_GLO]) || s[EN_K1] || s[EN_K2] || s[EN_K3] || s[EN_K4])))
+        pu.glo_down = 0;                         /* (a knob turned meanwhile: it is the page that is wanted) */
+    if (pu.glo_down == 1u && fm1_ms - pu.glo_ms >= PU_BATT_MS) {
+        pu.glo_down = 2;
+        if (pu.glo_page != PU_CRED) { pu.page = pu.glo_page; pu.fx_lock = pu.glo_lock; }     /* (the credits have no line for it) */
+    }
+    if (pu.glo_down == 2u) { pu.say = punto_ui_battery(); pu.say_ms = fm1_ms; }
     if ((pressed >> panel.btn[B_FX]) & 1u) { pu.fx_down = 1; pu.fx_ms = fm1_ms; pu.kk = 0; }
     if (pu.fx_down && (notes || fm1_in.notes || s[EN_K1] || s[EN_K2] || s[EN_K3] || s[EN_K4])) pu.fx_down = 2;
     if (pu.fx_down && !(fm1_in.buttons & punch_panel_mask)) {
@@ -282,6 +304,7 @@ static PU_APART void punto_ui_input(void)
     if ((pressed >> panel.btn[B_LFO]) & 1u) {
         punto_ui_storto();
     }
+    if (recording_full) { recording_full = 0; pu.say = "MEMORY FULL"; pu.say_ms = fm1_ms; }   /* (a note played was not kept) */
     if (fm1_ms - pu.say_ms >= PU_SAY_MS) pu.say = 0;
     both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
     if (pressed & both) {
