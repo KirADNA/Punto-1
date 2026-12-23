@@ -3,6 +3,7 @@
 #ifndef PUNTO_H
 #define PUNTO_H
 #define NLOOP 3u                         /* loop k is track k */
+#define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
 enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for the others' Punto */
 enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR };
 #define PT_COUNT_BEATS 4u
@@ -17,6 +18,8 @@ static struct {
     uint8_t starting, met;               /* the next advance is the zero of all; the loops met since the last block */
     uint32_t last;                       /* the take's place at the last block (clock units) */
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
+    volatile uint8_t cut, klek;          /* bit a track: silent (Taglio, or not back from it yet); Klek plays */
+    volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
     uint32_t frac;                       /* .. and clock units into this one */
 } punto = {.loop = {{0, 8, 1}, {0, 8, 1}, {0, 8, 1}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
@@ -27,10 +30,10 @@ static uint32_t punto_busy(void)
         if (punto.loop[k].state != PT_EMPTY && punto.loop[k].state != PT_PLAY) break;
     return k;
 }
-/* the tempo is heard up to the end of a loop's first take, whatever Melodee's click preference */
+/* the tempo is heard up to the end of a loop's first take, whatever Melodee's click preference; Klek does it better */
 static int punto_click(void)
 {
     uint32_t k = punto_busy();
-    return k < NLOOP && punto.loop[k].state != PT_DUB;
+    return k < NLOOP && !punto.klek && punto.loop[k].state != PT_DUB;
 }
 #endif

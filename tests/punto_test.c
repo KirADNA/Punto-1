@@ -297,9 +297,114 @@ static int test_loops(void)
     bad += check("the largest meeting fits", punto.lcm == 63u * 256u * 61u);
     return bad;
 }
+/* Klek's hits, a sixteenth each: k kick, s snare, h hat alone, X the Punto, o open hat, - nothing */
+static void drums(char *b, uint32_t n)
+{
+    uint32_t last = punto.at;
+    for (uint32_t i = 0; i < n; i++) {
+        while (punto.at == last) block();
+        last = punto.at;
+        b[i] = '-';
+        for (uint32_t j = 0; j < klek_n; j++) {
+            uint32_t h = klek_on[j];
+            if (h == KK_CRASH) b[i] = 'X';
+            else if (h == KK_OPEN) b[i] = 'o';
+            else if (b[i] == 'X' || b[i] == 'o') ;
+            else if (h == KK_KICK) b[i] = 'k';
+            else if (h == KK_SNARE) b[i] = 's';
+            else if (b[i] == '-') b[i] = 'h';
+        }
+    }
+    b[n] = 0;
+}
+static int drums_are(const char *want)
+{
+    char got[200];
+    while (punto.at != punto.lcm - 1u) block();
+    drums(got, (uint32_t)strlen(want));
+    if (strcmp(got, want)) printf("  got  %s\n  want %s\n", got, want);
+    return !strcmp(got, want);
+}
+static void drum_setup(void)
+{
+    trk[KLEK].eng_req = trk[KLEK].engine = ENGI_DRUM;
+    trk[KLEK].p[P_LEVEL] = 100;
+}
+static int metre(uint32_t len, uint32_t div, const char *want) { riff(120, len, div, 0, 1); return drums_are(want); }
+static int klek_audio(void)                      /* peak of the mix over a while: is anything heard? */
+{
+    int32_t o[2 * CTL], pk = 0;
+    for (uint32_t i = 0; i < FS / 4 / CTL; i++) { mix_block(o, CTL); for (uint32_t j = 0; j < 2 * CTL; j++) if (o[j] > pk) pk = o[j]; }
+    return pk;
+}
+static int test_klek(void)
+{
+    int bad = 0;
+    drum_setup();
+    bad += check("Klek counts 7/8 as 2+2+3", metre(7, 1, "k-h-k-h-s-h-h-"));
+    bad += check("5/8, 9/8, 6/8, 8/8", metre(5, 1, "k-h-s-h-h-") && metre(9, 1, "k-h-s-h-k-h-s-h-h-") &&
+                 metre(6, 1, "k-h-h-s-h-h-") && metre(8, 1, "k-h-s-h-k-h-s-h-"));
+    bad += check("4/4, 3/4, 7/16, 16/16", metre(4, 0, "k-h-s-h-k-h-s-h-") && metre(3, 0, "k-h-k-h-s-h-") &&
+                 metre(7, 2, "k-h-s-h") && metre(16, 2, "k-h-s-h-k-h-s-h-"));
+    fresh(120, 7, 1); zero(); until(6.9);
+    bad += check("he waits for the first take to close", !klek_n && !punto.klek && punto_click());
+    until(7.3);
+    bad += check(".. then he is heard, and the click is not", punto.klek && !punto_click() && klek_audio() > 500);
+    loop_rec(1, 5, 1); until(14.1); until(19.1);
+    bad += check("two loops: he plays into the Punto and marks it", punto.lcm == 70 &&
+                 drums_are("X-h-k-h-s-h-h-k-h-k-h-s-h-h-k-h-k-h-s-h-h-k-h-k-h-s-h-h-k-h-k-h-s-ssso" "X-h-"));
+    trk[KLEK].p[P_LEVEL] = 0; block();
+    char b[20]; drums(b, 14);
+    bad += check("volume 0: he does not play", !strcmp(b, "--------------"));
+    trk[KLEK].p[P_LEVEL] = 100;
+    return bad;
+}
+static uint32_t heard_of(uint32_t lo, uint32_t hi) { uint32_t n = 0; for (uint32_t h = 0; h < heard_n; h++) n += heard_note[h] >= lo && heard_note[h] <= hi; return n; }
+static int test_taglio(void)
+{
+    int bad = 0;
+    drum_setup();
+    punto.arp_mask = 1u << 10;
+    riff(120, 4, 1, 0, 4);                       /* 60..63 on 4/8 */
+    loop_rec(1, 4, 1); until(8.05); key(80, 8.1, 8.4); key(81, 9.1, 11.9); until(12.05);
+    loop_rec(2, 6, 1); until(16.05); key(90, 16.05, 16.3); until(22.05);
+    until(33.5);                                 /* loop 2 is in its long note */
+    int voices = 0, after = 0;
+    for (uint32_t i = 0; i < NVOICE; i++) voices += trk[1].v[i].active;
+    fm1_in.buttons = 1u << 10; heard_n = 0; block(); block(); block();
+    for (uint32_t i = 0; i < NVOICE; i++) after += trk[1].v[i].active;
+    bad += check("ARP held: the other loops stop at once, mid-note", voices > 0 && !after && punto.cut == 0xE);
+    until(45.5);
+    bad += check(".. only the first loop goes on, no Klek", heard_of(60, 63) == 12 && heard_n == 12 && !klek_n && song.playing);
+    input_on(&trk[1], 70, 100); block();
+    for (uint32_t i = after = 0; i < NVOICE; i++) after += trk[1].v[i].active;
+    bad += check(".. and what is played by hand", after > 0);
+    input_off(&trk[1], 70);
+    until(45.6); fm1_in.buttons = 0; heard_n = 0; until(47.9);
+    bad += check("let go: nothing comes back before the first loop's start", punto.cut == 0xE && !heard_of(80, 90));
+    until(48.05); int k1 = punto.cut == 6;       /* 48: 4/8 starts */
+    until(51.9); int k2 = !heard_of(80, 90);
+    until(52.5); int k3 = punto.cut == 4 && heard_of(80, 80) == 1 && !heard_of(90, 90);
+    bad += check("Klek at the first start, loop 2 at the next, from its first note", k1 && k2 && k3);
+    double back = 0;
+    while (punto.cut && now8 < 100) block();
+    back = now8; until(back + 0.3);
+    bad += check("loop 3 where it starts together with the first, from its first note", near(back, 64) && heard_of(90, 90) == 1 && together());
+    fm1_in.buttons = 1u << 10; until(65); fm1_in.buttons = 0; until(66); int part = punto.cut != 0;
+    fm1_in.buttons = 1u << 10; block();
+    bad += check("again while they are coming back: all cut again", part && punto.cut == 0xE);
+    song.sel = 0; request(PTQ_PLAY); block(); fm1_in.buttons = 0; block();
+    bad += check("stop: nothing stays cut", !punto.cut && !song.playing);
+    request(PTQ_PLAY); fm1_in.buttons = 1u << 10; block(); block();
+    request(PTQ_CLEAR); block(); block();
+    bad += check("the first loop cleared: the next one gives the metre, and is heard", punto_first() == 1 && !((punto.cut >> 1) & 1u) &&
+                 (punto.cut >> 2) & 1u);
+    fm1_in.buttons = 0; punto.arp_mask = 0;
+    return bad;
+}
 int main(void)
 {
-    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops();
+    int bad = test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_klek() + test_taglio();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

@@ -94,6 +94,14 @@ int main(int argc, char **argv)
     bad += pcheck("SELECT does nothing meanwhile", song.sel == 1);
     p_run(3400); p_frame(); p_tap(B_HOME); shot("9_due_giri");
     bad += pcheck("two loops; HOME: the volumes again", punto.loop[1].state == PT_PLAY && punto.lcm == 70);
+    p_turn(EN_K4, -9);
+    bad += pcheck("HOME: KNOB 4 Klek's volume", trk[KLEK].p[P_LEVEL] < 104 && punto.klek);
+    p_press(B_ARP); p_run(100); p_frame(); shot("a_taglio");
+    bad += pcheck("ARP held: the Taglio", punto.cut == ((1u << KLEK) | 2u) && gray());
+    let_go(); p_run(5); p_frame(); shot("b_rientro");
+    int coming = punto.cut != 0;
+    p_run(20000); p_frame();
+    bad += pcheck("let go: all back in the end", coming && !punto.cut);
     p_turn(EN_SELECT, -1);
     p_press(B_REC); p_run(1000); p_frame();
     int kept = punto.loop[0].state != PT_EMPTY;
@@ -103,7 +111,7 @@ int main(int argc, char **argv)
     int up = *octave_control() == 1;
     fm1_in.buttons = 1u << panel.btn[B_OCTDN]; p_press(B_OCTUP); let_go();
     bad += pcheck("OCT+ the keys' octave, both: back to 0", up && *octave_control() == 0);
-    punto.loop[0].len = 64; punto.loop[0].div = 2; punto.loop[0].state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("a_lungo");
+    punto.loop[0].len = 64; punto.loop[0].div = 2; punto.loop[0].state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("c_lungo");
     bad += pcheck("the longest loop fits", gray());
     return bad != 0;
 }

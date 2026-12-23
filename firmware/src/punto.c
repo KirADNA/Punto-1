@@ -42,12 +42,14 @@ static void punto_lcm(void)                      /* the loops recorded, or being
     punto.lcm = m;
     if (m) punto.at %= m;
 }
+#include "punto_klek.c"
 /* seq_advance_part, after its beats: n more clock units have passed */
 static void punto_tick(uint32_t n)
 {
     if (!song.playing) return;
     if (punto.starting) {                        /* (the sequencer's first advance only fires step 0) */
         punto.starting = 0;
+        klek_tick();
         return;
     }
     punto.frac += n;
@@ -60,6 +62,7 @@ static void punto_tick(uint32_t n)
             beat_pos = punto.frac; beat_n = 0;   /* the click counts from here */
             if (click_wanted()) click_req = 2;
         }
+        klek_tick();
     }
 }
 static void punto_align(track_t *t)              /* the playhead where the loops' common clock says */
@@ -213,4 +216,5 @@ static void punto_block(void)
         }
     }
     punto.met = 0;
+    punto_cut();
 }
