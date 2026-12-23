@@ -862,7 +862,7 @@ static __attribute__((noinline)) uint32_t track_render_audio(track_t *t, int32_t
             if (fade)                                   /* linear to 0 over the fade */
                 m.amp1 = m.amp1 * (int32_t)(t->xf - 1u) / (int32_t)XF_BLOCKS;
 #if MELODEE_PUNTO
-            if (ti < NPART) m.amp1 = punto_rise(ti, i, m.amp1) * (int32_t)psnd.vtrim[ti][i] / 64;
+            if (ti < NPART) m.amp1 = punto_rise(ti, i, m.amp1) * (int32_t)pvox.trim[ti][i] / 64;
 #endif
             m.amp0 = v->env_out;
             v->env_out = m.amp1;

@@ -199,6 +199,17 @@ int main(int argc, char **argv)
     int up = *octave_control() == 1;
     fm1_in.buttons = 1u << panel.btn[B_OCTDN]; p_press(B_OCTUP); let_go();
     bad += pcheck("OCT+ the keys' octave, both: back to 0", up && *octave_control() == 0);
+    /* Melodee's two service screens, without the rest of its UI */
+    ui.uboot = 3; p_frame(); shot("ha_aggiornamento"); uint32_t three = lit();
+    uint8_t oct = (uint8_t)*octave_control();
+    ui.uboot = 0; p_frame();
+    bad += pcheck("the update's countdown, and back to the loops", three > 200 && punto_ui_page() == PU_HOME && !pu.taken && lit() > 200);
+    boot_work_begin("Settings", 1, 0); boot_work_end(1); p_frame(); shot("hb_servizio");
+    int up_there = boot_work.state == 2u && lit() > 200;
+    p_tap(B_REC); int still = boot_work.state == 2u && punto_busy() == NLOOP;
+    p_press(B_OCTUP); let_go();
+    bad += pcheck("a boot error: shown, only OCT+ goes on from it", up_there && still && !boot_work.state && (uint8_t)*octave_control() == oct);
+    p_frame();
     punto.loop[0].len = 64; punto.loop[0].div = 2; punto.loop[0].state = PT_PLAY; song.g[G_BPM] = 240; p_frame(); shot("i_lungo");
     bad += pcheck("the longest loop fits", gray());
     return bad != 0;

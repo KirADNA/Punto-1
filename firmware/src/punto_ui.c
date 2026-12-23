@@ -72,7 +72,16 @@ static void punto_ui_input(void)
     uint32_t pressed, notes, k, rec, both, page;
     int32_t s[NE];
     ploop_t *l;
-    if (boot_work.state) { ui_input(); return; }
+    if (boot_work.state) {                       /* only its two keys (ui_boot.c) */
+        midi_knobs_poll();
+        pattern_poll();
+        pressed = fm1_input_edges(0);
+        (void)fm1_input_note_edges();
+        for (k = 0; k < NE; k++) (void)panel_enc(k);
+        panel_moved = 0;
+        boot_work_input(pressed);
+        return;
+    }
     punto.arp_mask = 1u << panel.btn[B_ARP];
     punch_panel_mask = 1u << panel.btn[B_FX];
     midi_knobs_poll();
@@ -417,8 +426,19 @@ static void punto_ui_frame(void)
 static void punto_ui_draw(void)
 {
     if (punto_ui_melodee()) {
+        /* the two of Melodee's screens there are, called here and not through ui_draw: so the rest of its UI, never
+         * shown, is not in the firmware */
+        gfx_frame(1);
+        if (boot_work.state == 4u && RES_OK()) { boot_work.state = 0; ui.force = 1; }
+        scrn.idle = fm1_ms;
+        if (!pu.taken) {
+            lcd_fill(0, 0, 240, 240, T_BG);
+            ui.force = 1;
+        }
         pu.taken = 1;
-        ui_draw();
+        if (boot_work.state) { if (ui.force) boot_work_draw(); ui.force = 0; }
+        else if (ui.uboot && scr_frame()) draw_uboot();
+        gfx_frame(0);
         return;
     }
     if (!scr_frame()) return;
