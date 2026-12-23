@@ -4,8 +4,9 @@
  * Nobody programs Klek: he counts the first loop, in groups of two and three (7/8 is 2+2+3), kick on the first beat of
  * the group and snare on every other one, a hat on every beat. With two loops or more he plays into the Punto over its
  * last quarter and marks it. He comes in once a loop has closed; at volume 0 he is not there.
- * KLEKINESS: 0 the groups' kicks alone; then the snares, the hats, the roll; 50 plain time; above it he hits harder,
- * doubles the hats, adds ghost notes and kicks as they come to him, and fills at the end of the first loop's rounds.
+ * KLEKINESS: 0 the groups' kicks alone; 50 plain time; 100 all he has. Nothing enters at once: each part comes in over
+ * a stretch of the knob, first now and then and softly, at last always and in full (klek_part). In this order: snares,
+ * roll, hats; doubled hats and a longer roll, ghost notes, more kicks, fills at the end of the first loop's rounds.
  *
  * The Taglio, while ARP is held, leaves the first loop alone. The others go on silently. After it they come back one at
  * a time, each at a start of the first loop: Klek at the next one, then a loop where it starts together with the first.
@@ -43,6 +44,14 @@ static void klek_hit(uint32_t note, uint32_t vel)
     trk_note_on(&trk[KLEK], note, vel);
     klek_on[klek_n++] = (uint8_t)note;
 }
+/* a part that comes in from Klekiness a to b: struck this time? */
+static int klek_part(uint32_t note, uint32_t vel, int32_t a, int32_t b)
+{
+    int32_t in = clamp((punto.klekiness - a) * 100 / (b - a), 0, 100);
+    if (!klek_may(in)) return 0;
+    klek_hit(note, vel * (uint32_t)(40 + in * 3 / 5) / 100u);
+    return 1;
+}
 static void klek_let_go(void)
 {
     while (klek_n) trk_note_off(&trk[KLEK], klek_on[--klek_n]);
@@ -69,15 +78,15 @@ static void klek_tick(void)                      /* punto.at has just begun */
         klek_hit(KK_CRASH, 127);
         return;
     }
-    roll = kk < 25 ? 0u : kk < 85 || punto.lcm < 16u ? 4u : 8u;
-    if (more && left <= roll) {                  /* .. and the way into it */
-        klek_hit(KK_SNARE, 120u - left * 48u / roll);
+    roll = kk <= 50 || punto.lcm < 16u ? 4u : 4u + (uint32_t)(kk - 50) * 4u / 50u;
+    if (more && left <= roll && klek_part(KK_SNARE, 120u - left * 48u / roll, 10, 45)) {                  /* .. and the way into it */
         if (left == 1u) klek_hit(KK_OPEN, 100);
         return;
     }
     if (!in) {
         int snare = (m & 1u) && j + 3u >= m ? j && j + 1u == m : (int)(j & 1u);   /* (an odd number: .. kick kick snare) */
-        if (!snare || kk >= 15) klek_hit(snare ? KK_SNARE : KK_KICK, snare ? 108u : j ? 100u : 120u);
+        if (snare) klek_part(KK_SNARE, 108, 0, 35);
+        else klek_hit(KK_KICK, j ? 100 : 120);
     }
     left = n * beat - at;                        /* the end of the round */
     if (left == 4u) klek_fill = n * beat >= 8u && klek_may(kk - 65);
@@ -86,8 +95,8 @@ static void klek_tick(void)                      /* punto.at has just begun */
         if (in) klek_hit(left & 1u ? KK_TOM : KK_SNARE, 100);
         return;
     }
-    if (kk >= 30 && !(in & 1u)) klek_hit(KK_HAT, in ? 56 : 80);
-    if (kk >= 65 && (in & 1u)) klek_hit(KK_HAT, 40);
+    if (!(in & 1u)) klek_part(KK_HAT, in ? 56 : 80, 15, 50);
+    else klek_part(KK_HAT, 40, 50, 95);
     if (in && klek_may(kk - 50)) klek_hit(KK_SNARE, 44);
     else if (in && klek_may(kk - 75)) klek_hit(KK_KICK, 84);
 }

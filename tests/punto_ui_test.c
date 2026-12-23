@@ -90,6 +90,12 @@ int main(int argc, char **argv)
     p_turn(EN_K2, -1); p_run(10);
     p_tap(B_REC); shot("6_aggiungo");
     bad += pcheck("REC: adding notes, red again", punto.loop[0].state == PT_DUB && red_blinks(0xF800));
+    fm1_in.notes = host_notes = 1u << 4; p_run(40); p_turn(EN_SELECT, 1);
+    int ended = song.sel == 1 && punto.loop[0].state == PT_PLAY && song.playing;
+    fm1_in.notes = 0; p_run(40); p_frame();
+    for (uint32_t i = 0; i < 4; i++) ended &= !live_held[0][i] && !live_held[1][i];
+    bad += pcheck("SELECT while adding ends it and moves on, no key left hanging", ended);
+    p_turn(EN_SELECT, -1); p_tap(B_REC);
     p_tap(B_REC); p_tap(B_PLAY); p_frame(); shot("7_fermo");
     bad += pcheck("REC, PLAY: stopped, the loop kept", punto.loop[0].state == PT_PLAY && !song.playing && trk[0].p[P_SLEN] == 7);
     p_tap(B_PLAY); p_run(200); p_frame();

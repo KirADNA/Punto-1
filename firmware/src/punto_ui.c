@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: buttons, knobs, lights and a provisional screen for the loops (punto.c). It takes the place of
  * Melodee's UI in the main loop; only its maintenance screens (boot work, the UBOOT countdown) are still Melodee's.
- *   SELECT  the track the keys and the buttons below belong to: loop 1, 2, 3 or Klek (not while recording)
+ *   SELECT  the track the keys and the buttons below belong to: loop 1, 2, 3 or Klek. While adding notes it ends that; a first take holds it
  *   ALGORITHM  Klekiness, 0..100         PRESETS  (the sounds, to come)
  *   REC     an empty loop: record one pass; then add notes, on / off; held 1.5 s: clear the loop, 5 s: all of them.
  *           A red dot blinks while recording; on Klek a yellow one says no
@@ -48,7 +48,8 @@ static void punto_ui_input(void)
     if (scr_input(pressed, notes)) return;
     for (k = 0; k < NE; k++) s[k] = panel_enc(k);
     panel_moved = 0;
-    if (s[EN_SELECT] && punto_busy() == NLOOP)
+    k = punto_busy();
+    if (s[EN_SELECT] && (k == NLOOP || punto.loop[k].state == PT_DUB))
         song.sel = (uint8_t)clamp((int32_t)song.sel + s[EN_SELECT], 0, KLEK);
     if (s[EN_ALGO]) {
         punto.klekiness = (uint8_t)clamp((int32_t)punto.klekiness + accel(EN_ALGO, s[EN_ALGO], 100), 0, 100);

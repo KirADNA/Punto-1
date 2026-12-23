@@ -217,7 +217,7 @@ static void punto_block(void)
             } else if (!song.playing)            /* stopped from outside: what there is */
                 punto_disarm(k);
             punto.last = pos;
-        } else if (l->state == PT_DUB && !song.playing) {
+        } else if (l->state == PT_DUB && (!song.playing || song.sel != k))   /* (stopped, or on to another track) */ {
             punto_disarm(k);
         } else if (l->state == PT_PLAY && n != (uint32_t)t->p[P_SLEN]) {
             t->p[P_SLEN] = (int16_t)n;

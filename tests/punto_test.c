@@ -425,7 +425,11 @@ static int test_hand(void)
     bad += check("Klek too: played by hand he stops, back at the first loop's start", gave && !punto.hand && klek_n);
     song.sel = 0; request(PTQ_REC); heard_n = 0; key(70, 41.1, 41.4); until(44);
     bad += check("adding notes: the loop goes on under them", !punto.hand && heard_of(61, 63) == 3 && notes_kept() == 5);
-    request(PTQ_REC); key(50, 45, 45.1); request(PTQ_PLAY); block(); block();
+    until(45); input_on(&trk[0], 72, 100); block(); song.sel = 1; block(); block();
+    int moved = punto.loop[0].state == PT_PLAY && !rec_on(&trk[0]) && song.playing;
+    until(45.6); input_off(&trk[0], 72); heard_n = 0; until(53.9);
+    bad += check("SELECT while adding: that is ended, what was played kept", moved && notes_kept() == 6 && heard_of(72, 72) == 2 && heard_of(70, 70) == 2);
+    key(50, 54, 54.1); request(PTQ_PLAY); block(); block();
     bad += check("stop: nobody stays silent", !punto.hand);
     song.sel = 2; request(PTQ_CLEAR_ALL); block();
     bad += check("clear all: three empty loops, stopped", !punto.lcm && !song.playing && punto_first() == NLOOP);
@@ -450,10 +454,17 @@ static int test_klekiness(void)
 {
     int bad = 0;
     drum_setup();
-    uint32_t n[6], up = 1;
-    for (uint32_t i = 0; i < 6; i++) { n[i] = hits(i * 20); up &= !i || n[i] > n[i - 1]; }
-    printf("punto: Klek's hits in 16 rounds of 7/8, Klekiness 0 .. 100: %u %u %u %u %u %u\n", n[0], n[1], n[2], n[3], n[4], n[5]);
-    bad += check("more Klekiness, more Klek", up);
+    uint32_t n[11], up = 1, step = 0;
+    printf("punto: Klek's hits in 16 rounds of 7/8, Klekiness 0, 10 .. 100:");
+    for (uint32_t i = 0; i < 11; i++) {
+        n[i] = hits(i * 10);
+        printf(" %u", n[i]);
+        up &= !i || n[i] > n[i - 1];
+        if (i && n[i] - n[i - 1] > step) step = n[i] - n[i - 1];
+    }
+    printf("\n");
+    bad += check("more Klekiness, more Klek, at every tenth", up);
+    bad += check(".. and no tenth is a leap", step * 4 < n[10] - n[0]);
     punto.klekiness = 0;
     bad += check("0: kicks alone", drums_are("k---k---------"));
     punto.klekiness = 100;
