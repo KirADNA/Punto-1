@@ -20,7 +20,7 @@ static const punto_sound_t PUNTO_SOUND[NPART][PL_MAX] = {
     {{"Elec. Guitar", ENGI_CZ, 11, 48}, {"Dirty Guitar", ENGI_CZ, 11, 50, 60},
      {"Synth Lead 1", ENGI_CZ, 52, 60}, {"Dirty Lead", ENGI_PROPHET, 88, 42}, {"Sync Lead", 3, 10, 61}, {"Theremin", ENGI_H1, 4, 48},
      {"Fuzz", ENGI_H1, 5, 44}, {"Glitch", ENGI_H1, 6, 40}, {"Chaos", ENGI_H1, 7, 40}, {"Leap", ENGI_H1, 8, 36}},
-    {{"Reed Organ", ENGI_PROPHET, 175, 48}, {"Harpsicrud", ENGI_PROPHET, 106, 94}, {"Busted and Dusted", ENGI_PROPHET, 149, 84}, {"Data Storm", 3, 31, 92},
+    {{"Reed Organ", ENGI_PROPHET, 175, 48}, {"Harpsicrud", ENGI_PROPHET, 106, 94}, {"Busted Dusted", ENGI_PROPHET, 149, 84}, {"Data Storm", 3, 31, 92},
      {"Static", ENGI_H1, 10, 110}, {"Void", ENGI_H1, 11, 60}, {"Metal", ENGI_H1, 12, 46}, {"Noise", ENGI_H1, 13, 76}},
     {{"808", ENGI_DRUM, 0, 64}, {"909", ENGI_DRUM, 1, 58}, {"Analog", ENGI_DRUM, 0, 86, 0, &PUNTO_ANALOG}, {"SID Digi", ENGI_DRUM, 3, 84},
      {"CR-78", ENGI_DRUM, 4, 90}, {"FM", ENGI_DRUM, 5, 62}},

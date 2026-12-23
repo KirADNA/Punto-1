@@ -39,6 +39,19 @@ static int red_blinks(uint16_t want)
     for (uint32_t i = 0; i < 10; i++) { p_run(60); p_frame(); if (colored(want) > 80) on++; else if (gray()) off++; }
     return on > 1 && off > 1 && on + off == 10;
 }
+static uint16_t at_px(uint32_t x, uint32_t y) { return swap16(host_screen[y * 240u + x]); }
+static uint32_t full_dots(void)                  /* of the Punto's line */
+{
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < PU_DOTS; k++) n += at_px(10 + (k * 15u + 1u) / 2, 64 + (k & 1u ? 25 : 11) - 3) > PU_OFF;
+    return n;
+}
+static uint32_t time_line(void)                  /* what the selected track's line shows */
+{
+    uint32_t h = 7;
+    for (uint32_t i = 32u * 240u; i < 64u * 240u; i++) h = h * 31u + host_screen[i];
+    return h;
+}
 static void shot(const char *name)
 {
     char p[300];
@@ -294,6 +307,41 @@ int main(int argc, char **argv)
     punto.loop[1].len = 5; punto.loop[1].div = 1; p_tap(B_REC); p_run(16000); p_frame(); p_turn(EN_SELECT, -1); p_run(1600); p_frame(); shot("n_due_giri");
     follow &= punto.loop[1].state == PT_PLAY && punto.lcm == 280 && !punto_ui_bars_free() && gray();
     p_turn(EN_K4, -2); follow &= punto.loop[0].bars == 4 && trk[0].p[P_SLEN] == 28; p_run(1600); p_tap(B_HOME); shot("o_home");
+    {   /* the screen: the icons, the notices, the Punto's line, an empty loop chosen while the others play */
+        int line = 1, seen = 0; uint32_t was = 0, sel = song.sel, was_at = punto.at;
+        for (uint32_t i = 0; i < 700; i++) {
+            p_run(60); p_frame();
+            uint32_t n = full_dots(), due = 1u + punto.at * PU_DOTS / punto.lcm;
+            if (punto.at < was_at) was = 0;
+            was_at = punto.at;
+            if (at_px(2, 66) == PU_INK) { seen = 1; line &= punto.at <= 4u; continue; }
+            line &= n + 1u >= due && n <= due && n >= was; was = n;
+        }
+        bad += pcheck("the Punto's line: dots fill one by one, then the white band", line && seen);
+        int icons = at_px(46, 17) == PU_BG && at_px(102, 14) == PU_BG;
+        p_tap(B_ENV); p_frame(); icons &= at_px(46, 17) > 0xF000u;
+        p_press(B_SCL); p_run(60); p_frame(); icons &= punto_sel(song.sel) && at_px(102, 14) > 0xF000u; let_go(); p_run(60); p_frame(); icons &= at_px(102, 14) == PU_BG;
+        p_tap(B_FX); p_frame(); p_tap(B_FX); p_tap(B_HOME); p_run(60); p_frame(); icons &= at_px(46, 17) > 0xF000u;
+        p_tap(B_ENV); p_run(1600); p_frame();
+        bad += pcheck("the icons: on with what they stand for, back after FX", icons);
+        uint32_t before = time_line(); int still = 1;
+        p_tap(B_ENV); p_frame(); still &= time_line() == before; p_tap(B_ENV); p_frame(); still &= time_line() == before;
+        p_tap(B_LFO); p_frame(); shot("o1_storto"); still &= time_line() == before; p_tap(B_LFO); p_tap(B_LFO); p_frame(); still &= time_line() == before;
+        p_turn(EN_ALGO, 1); p_frame(); shot("o2_klekiness"); still &= time_line() == before; p_turn(EN_ALGO, -1);
+        p_press(B_ARP); p_run(60); p_frame(); p_run(1600); p_frame(); shot("o3_taglio"); still &= time_line() == before; let_go(); p_run(60); p_frame(); still &= time_line() == before;
+        bad += pcheck("the notices are at the top right: the time and PLAY stay put", still);
+        int fits = 1;
+        for (uint32_t t = 0; t < NPART; t++) for (uint32_t q = 0; q < punto_sounds(t); q++) fits &= text_w(TY_LB, PUNTO_SOUND[t][q].name) <= PU_SAY_W;
+        for (uint32_t q = 0; q < 12u; q++) { char w[24]; str_cpy(w, PU_FULL[q / 4u][q & 3u], 20); str_cpy(w + str_len(w), " 100", 5); if (q < 8u) fits &= text_w(TY_LB, w) <= PU_SAY_W; }
+        static const char *const SAY[] = {"NEEDS A LOOP", "TOO SHORT", "MAX 64 BEATS", "BARS LOCKED", "HOLD SAVE", "STOP TO SAVE", "MEMORY FULL", "CLEAR ALL: 5", "MANTRA OFF", "+1/4 TONE", "KLEKINESS 100"};
+        for (uint32_t q = 0; q < NELEM(SAY); q++) fits &= text_w(TY_LB, SAY[q]) <= PU_SAY_W;
+        bad += pcheck(".. and there is room for each", fits);
+        p_run(9000);
+        song.sel = 2; p_run(1600); p_frame(); shot("p_vuoto_play");
+        fm1_in.notes = host_notes = 1u << 4; p_run(60); p_frame(); shot("q_vuoto_live");
+        bad += pcheck("an empty loop chosen: PLAY, LIVE under the fingers", punto_keys(2) && punto.loop[2].state == PT_EMPTY);
+        fm1_in.notes = host_notes = 0; p_run(60); song.sel = (uint8_t)sel; p_run(60); p_frame();
+    }
     p_turn(EN_SELECT, 3); shot("p_klek"); p_turn(EN_SELECT, -2); song.g[G_BPM] = 80; punto.hand = 2; p_tap(B_SEQ); shot("q_a_mano_lungo"); song.sel = 2; punto.loop[2].len = 13; p_frame(); shot("r_lontano"); song.g[G_BPM] = 120;
     bad += pcheck("the first loop's bars; then a padlock, the others' follow", follow);
     return bad != 0;

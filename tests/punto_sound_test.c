@@ -314,7 +314,7 @@ static int test_lists(void)
     bad += check(b, early > 57.3 && early < 68.5 && fabs(late - 69) < 0.2);
     uint32_t whole = 0, tried = 0, least = 3;
     for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < punto_sounds(2); q++) {
-        if (PUNTO_SOUND[2][q].engine == ENGI_PROPHET && PUNTO_SOUND[2][q].preset == 149) continue;     /* (Busted and Dusted: one note at a time) */
+        if (PUNTO_SOUND[2][q].engine == ENGI_PROPHET && PUNTO_SOUND[2][q].preset == 149) continue;     /* (Busted Dusted: one note at a time) */
         uint32_t c = chord_left(i, l, q);
         whole += c == 3; tried++; least = c < least ? c : least;
     }
