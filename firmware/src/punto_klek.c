@@ -19,7 +19,7 @@ static uint8_t klek_on[4], klek_n, klek_fill;    /* struck at the last sixteenth
 static uint32_t klek_rng = 0x2545F491u;          /* (his own: the engines' sequence is not disturbed) */
 
 /* His groups of the first loop, n beats of div as ploop_t, from its start: their sizes in sixteenths -> g, how many.
- * STORTO (turn > 0) moves the accents, the length stays: each turn the last group comes to the front, 2+2+3, 3+2+2,
+ * STORTO (turn > 0) moves the accents, the length stays: at each turn the last group comes to the front, 2+2+3, 3+2+2,
  * 2+3+2. Groups all alike would not notice: they are first made uneven, 2+2+2+2 is 3+3+2 (a loop of quarters in eighths) */
 #define KG_MAX 128u
 static uint32_t klek_groups(uint32_t n, uint32_t div, uint32_t turn, uint8_t g[KG_MAX])
@@ -55,6 +55,17 @@ static uint32_t klek_groups(uint32_t n, uint32_t div, uint32_t turn, uint8_t g[K
     }
     return m;
 }
+static uint32_t punto_bar(uint32_t k) { return punto.loop[k].beats * (punto_unit(&trk[k]) / PT_TICK); }  /* sixteenths */
+static uint32_t klek_turns(uint32_t n, uint32_t div)    /* how many ways there are to bend them */
+{
+    uint8_t g[KG_MAX];
+    uint32_t m = klek_groups(n, div, 0, g), i, even = 1;
+    for (i = 1; i < m; i++) even &= g[i] == g[0];
+    if (!even) return m - 1u;
+    m = klek_groups(n, div, 1, g);
+    for (i = 1; i < m; i++) if (g[i] != g[0]) return m;
+    return 0;                                    /* (too short) */
+}
 static int klek_may(int32_t percent)
 {
     klek_rng ^= klek_rng << 13; klek_rng ^= klek_rng >> 17; klek_rng ^= klek_rng << 5;
@@ -85,7 +96,10 @@ static void klek_tick(void)                      /* punto.at has just begun */
     uint8_t g[KG_MAX];
     int32_t kk = punto.klekiness;
     klek_let_go();
-    if (!punto.at) punto.turn = punto.storto ? (uint8_t)(punto.turn % 252u + 1u) : 0;   /* (at the Punto only) */
+    if (f < NLOOP && punto.at % punto_bar(f) == 0) {
+        m = klek_turns(punto.loop[f].beats, (uint32_t)trk[f].p[P_SDIV]);
+        punto.turn = punto.storto < m ? punto.storto : (uint8_t)m;
+    }
     if (f == NLOOP || !punto.klek || ((punto.cut | punto.hand) >> KLEK) & 1u) return;
     n = punto.loop[f].beats; div = (uint32_t)trk[f].p[P_SDIV];
     beat = 4u >> div;                            /* a beat in sixteenths */
@@ -127,7 +141,6 @@ static void klek_tick(void)                      /* punto.at has just begun */
 }
 
 /* -------------------------------------------------------------- Taglio --- */
-static uint32_t punto_bar(uint32_t k) { return punto.loop[k].beats * (punto_unit(&trk[k]) / PT_TICK); }  /* sixteenths */
 static int punto_held(void) { return (fm1_in.buttons & punto.arp_mask) != 0; }
 static void punto_silence(uint32_t k)            /* track k's own notes end now; the ones under a finger go on */
 {

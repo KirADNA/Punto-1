@@ -36,14 +36,14 @@ static void off_and_on(void)                     /* the power goes, and is back 
 static void music(void)
 {
     static const uint32_t N[][3] = {{0, 48, 0}, {0, 50, 1}, {2, 72, 1}};
-    song.g[G_BPM] = 97; punto.klekiness = 73; punto.storto = 1; punto.mantra = 1; song.sel = 2;
+    song.g[G_BPM] = 97; punto.klekiness = 73; punto.mantra = 1; song.sel = 2;
     pick(0, 4); pick(1, 1); pick(2, 5); pick(KLEK, 2);
     trk[0].p[P_E1] = 81; psnd.v[2][PS_REVERB] = 66; psnd.v[1][PS_CUT] = 40; psnd.m[PM_TIME] = 2;
     trk[1].p[P_LEVEL] = 77;
     punto.loop[0].bars = 4; punto.loop[1].len = 13; punto.loop[1].div = 0;
     punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
     for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
-    punto.lead = 2;
+    punto.lead = 2; punto.storto = 1;
     for (uint32_t i = 0; i < 3; i++) {
         track_t *t = &trk[N[i][0]];
         punto_quarter[N[i][0]][N[i][1]] = (uint8_t)N[i][2];

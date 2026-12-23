@@ -5,7 +5,7 @@
  * that is cut short leaves the one before. What Melodee's record has no place for goes where it keeps something PUNTO-1
  * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
 #define PV_NAME "PUNTO-1"
-#define PV_VERSION 4u
+#define PV_VERSION 5u
 #define PV_N (1u + NPART * PS_N + PM_N + NPART + 4u + NLOOP * 4u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
@@ -79,7 +79,7 @@ static int punto_load(void)
         psnd.trim[k] = PUNTO_SOUND[k][s - 1u].gain;
     }
     punto.klekiness = (uint8_t)punto_save_get(&i, 100);
-    punto.storto = (uint8_t)punto_save_get(&i, 1);
+    punto.storto = (uint8_t)punto_save_get(&i, 127);
     punto.turn = 0;
     punto.mantra = (uint8_t)punto_save_get(&i, 1);
     punto.drift = punto.rounds = 0;

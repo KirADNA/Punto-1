@@ -7,8 +7,9 @@
  * each at the time it was played.
  *
  * The Punto is where all the loops start together. They always come back to it: punto.at counts from the last one, and
- * every loop is at punto.at modulo its own length. So that this stays true, a new loop begins at a Punto of those
- * already playing (WAIT); with the transport stopped, after a count-in, where all begin together.
+ * every loop is at punto.at modulo its own length. So that this stays true, a new loop begins where a start of its own
+ * would have come anyway, counted from the others' last Punto, or at their next one: the first such place at least a
+ * count-in ahead (WAIT); with the transport stopped, after the count-in, where all begin together.
  *
  * A loop is 1, 2, 4 or 8 bars of its beats. The first one recorded has as many as the player likes. The others' follow
  * from their beats (punto_fit), so that the Punto stays as near as those beats allow: as many bars as fit in the first
@@ -80,6 +81,7 @@ static void punto_lcm(void)                      /* the loops recorded, or being
     uint32_t m = punto_others(NLOOP);
     punto.lead = (uint8_t)punto_lead();
     punto.lcm = m;
+    if (!m) punto.storto = punto.turn = 0;       /* (no metre to bend) */
     if (m) punto.at %= m;
 }
 #include "punto_klek.c"
@@ -92,7 +94,6 @@ static void punto_tick(uint32_t n)
     if (!song.playing) return;
     if (punto.starting) {                        /* (the sequencer's first advance only fires step 0) */
         punto.starting = 0;
-        if (!punto.at) punto.turn = 0;
         klek_tick();
         return;
     }
@@ -103,12 +104,20 @@ static void punto_tick(uint32_t n)
         if (punto.grace) punto.grace--;
         if (punto.lcm && punto.at >= punto.lcm) {
             punto.at = 0;
-            punto.met = 1;
             beat_pos = punto.frac; beat_n = 0;   /* the click counts from here */
             if (click_wanted()) click_req = 2;
         }
+        if (punto.wait && !--punto.wait) punto.met = 1;
         klek_tick();
     }
+}
+static uint32_t punto_soon(uint32_t k)           /* sixteenths from now to where loop k can begin */
+{
+    uint32_t n = punto_ticks(&trk[k]), from = PT_COUNT_BEATS * 4u, at = punto.at + from, to;
+    if (punto.lcm) at %= punto.lcm;
+    to = (at + n - 1u) / n * n;
+    if (punto.lcm && to > punto.lcm) to = punto.lcm;
+    return from + to - at;
 }
 static void punto_align(track_t *t)              /* the playhead where the loops' common clock says */
 {
@@ -214,6 +223,7 @@ static void punto_request(uint32_t k, uint32_t req)
         punto_wipe(k);
         if (song.playing) {                      /* the others go round: begin where they do, all together */
             punto.met = 0;
+            punto.wait = punto_soon(k);
             l->state = PT_WAIT;
             return;
         }

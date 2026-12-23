@@ -139,10 +139,12 @@ int main(int argc, char **argv)
     p_tap(B_ENV); shot("e8_mantra"); int loose = punto.mantra && pu.say && !strcmp(pu.say, "MANTRA");
     p_run(1600); p_tap(B_ENV); shot("e9_senza_mantra"); loose &= !punto.mantra && pu.say && !strcmp(pu.say, "SENZA MANTRA"); p_run(1600); p_frame();
     bad += pcheck("ENV: Mantra on and off", loose);
-    p_tap(B_LFO); shot("ea_storto"); int bent = punto.storto && pu.say && !strcmp(pu.say, "STORTO");
-    punto.turn = 1; p_run(1600); p_frame(); shot("eb_storto_gruppi"); char gr[24]; punto_ui_groups(gr); bent &= !strcmp(gr, "3+2+2");
-    punto.turn = 0; p_tap(B_LFO); bent &= !punto.storto; p_run(1600); p_frame();
-    bad += pcheck("LFO: Storto on and off, Klek's groups on the screen", bent);
+    p_tap(B_LFO); shot("ea_storto"); int bent = punto.storto == 1 && pu.say && !strcmp(pu.say, "STORTO 3+2+2");
+    p_run(3000); p_frame(); shot("eb_storto_gruppi"); bent &= punto.turn == 1;
+    p_tap(B_LFO); bent &= punto.storto == 2 && !strcmp(pu.say, "STORTO 2+3+2");
+    p_tap(B_LFO); bent &= !punto.storto && !strcmp(pu.say, "DRITTO 2+2+3"); p_run(3000); p_frame();
+    punto.loop[0].len = 15; p_run(10); p_tap(B_LFO); shot("ec_storto_lungo"); bent &= !strcmp(pu.say, "STORTO 1 DI 6"); punto.storto = 0; punto.loop[0].len = 7; p_run(4000); p_frame();
+    bad += pcheck("LFO: Storto one way, the other, and straight, Klek's groups on the screen", bent);
     p_turn(EN_ALGO, 5); shot("f_klekiness");
     int kk = punto.klekiness;
     p_turn(EN_ALGO, -100); int none = punto.klekiness; p_turn(EN_ALGO, 100);
@@ -232,6 +234,16 @@ int main(int argc, char **argv)
     bad += pcheck("REC held 5 s clears them all", others && !punto.lcm && !song.playing);
     /* SEL and SAVE */
     p_turn(EN_SELECT, -3); p_press(B_SCL); shot("ia_sel"); int sel = punto_sel(0); let_go(); sel &= !punto_sel(0);
+    int keyed = 1;                               /* the real keys, SEL down first: they sound, and higher */
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t q = 0; q < 2; q++) {
+        song.sel = (uint8_t)t; if (q) p_press(B_SCL);
+        fm1_in.notes = host_notes = 1u << 5; p_run(30); p_frame();
+        int32_t rise = -1; for (uint32_t v = 0; v < NVOICE; v++) if (trk[t].v[v].active && trk[t].v[v].gate && trk[t].v[v].note == last_note) rise = trk[t].v[v].pitch16 - last_note * 16;
+        keyed &= rise == (int32_t)q * 8;
+        fm1_in.notes = 0; p_run(30); let_go(); p_run(300); p_frame();
+    }
+    song.sel = 0;
+    bad += pcheck("SEL held, then a key: it sounds, a quarter tone higher", keyed);
     bad += pcheck("SEL held: the selected loop's quarter tone", sel);
     p_tap(B_SAVE); int none_yet = punto_save_slot() == PROJ_SLOTS && pu.say; p_run(1600); p_frame(); none_yet &= !pu.say;
     p_press(B_SAVE); p_run(500); p_frame(); shot("ib_salvo"); p_run(500); p_frame(); shot("ic_salvato");

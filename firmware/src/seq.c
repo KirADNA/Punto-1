@@ -858,11 +858,13 @@ static void keyboard_block(void)
                 punch.keybit = 1u << k;
                 continue;
             }
+#if !MELODEE_PUNTO                                /* (PUNTO-1 has no layers: the keys play whatever button is down, SEL's too) */
             if ((fm1_in.buttons & kb_mask) || kb_lock) {       /* a layer's button held: the key is the layer's (ui_layer.c), */
                 kb_note[k] = KB_SILENT;           /* a quick-layer key */
                 kb_layer |= 1u << k;
                 continue;
             }
+#endif
             if (song.grid == 2u)                  /* NAME / pattern selection: keys belong to the UI */
                 kb_note[k] = KB_SILENT;
             else if (song.grid)                   /* the DRUM grid: a lane key plays its lane, the rest are the UI's */

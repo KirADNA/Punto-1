@@ -4,7 +4,7 @@
 #define PUNTO_H
 #define NLOOP 3u                         /* loop k is track k */
 #define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
-enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for the others' Punto */
+enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for a place among the others */
 enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL };
 #define PT_COUNT_BEATS 4u
 #define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
@@ -18,14 +18,15 @@ static struct {
     ploop_t loop[NLOOP];
     volatile uint8_t req;                /* PTQ_*, for the selected loop, from the UI; the audio ISR takes it */
     volatile uint8_t lead;               /* the loop recorded first, of those there are: its bars were chosen (punto_lead) */
-    uint8_t starting, met;               /* the next advance is the zero of all; the loops met since the last block */
+    uint8_t starting, met;               /* the next advance is the zero of all; the waiting loop's zero came since the last block */
+    volatile uint32_t wait;              /* sixteenths to it */
     uint32_t last;                       /* the take's place at the last block (clock units) */
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
     volatile uint8_t cut, klek;          /* bit a track: silent (Taglio, or not back from it yet); Klek plays */
     volatile uint8_t hand;               /* bit a track: silent because its player plays it by hand */
     uint8_t grace;                       /* sixteenths in which a key does not silence its loop */
     uint32_t keys[NLOOP + 1u][4];        /* the keys down at the last block */
-    volatile uint8_t storto, turn;       /* STORTO is on; how far his groups have moved, 0: as they are (klek_groups) */
+    volatile uint8_t storto, turn;       /* STORTO asked for, and in force from the bar's start: how far his groups have moved, 0: as they are */
     volatile uint8_t mantra, drift;      /* MANTRA is on; bit a loop: it is not as recorded now (punto_mantra.c) */
     uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
     volatile uint8_t klekiness;          /* 0..100 */
