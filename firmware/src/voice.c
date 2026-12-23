@@ -17,6 +17,9 @@
  * over one block (stage 4: the envelope goes to 0, the block's amplitude ramp
  * declicks it); one of the part's own is restarted in place, as before. Extra UNISON
  * voices only start when there is room. */
+#if MELODEE_PUNTO
+#include "punto_sound.h"
+#endif
 static uint32_t vage;                                   /* voice ages: one clock for every part */
 static int32_t lfo_wave(track_t *t, uint32_t ph)
 {
@@ -397,6 +400,9 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
         v->env = 0;
         v->env_out = 0;
         v->side = t->sp_alt; t->sp_alt ^= 1u;
+#if MELODEE_PUNTO
+        punto_rise_from((uint32_t)(t - trk), (uint32_t)(v - t->v));
+#endif
     }                                                   /* sounding: the attack starts from the current level */
     if (!eng_state_prepare(t)) { v->active = v->gate = 0; return; }
     e->note_on(t, v);
@@ -852,6 +858,9 @@ static __attribute__((noinline)) uint32_t track_render_audio(track_t *t, int32_t
                 m.amp1 = mulq15(m.amp1, 32767 - mulq15(p[P_LPOL] ? lfo : (lfo + 32768) >> 1, p[P_LD_AMP] * 258));
             if (fade)                                   /* linear to 0 over the fade */
                 m.amp1 = m.amp1 * (int32_t)(t->xf - 1u) / (int32_t)XF_BLOCKS;
+#if MELODEE_PUNTO
+            if (ti < NPART) m.amp1 = punto_rise(ti, i, m.amp1);
+#endif
             m.amp0 = v->env_out;
             v->env_out = m.amp1;
             AP_END(AP_ENVELOPE,env_start);

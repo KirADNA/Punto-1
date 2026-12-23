@@ -7,6 +7,7 @@
  * PUNTO-1: its own input, lights and screen (punto_ui.c) as main.c runs them, and the click.
  * Not here: flash (nothing is saved), USB (no MIDI out, no USB audio), TRS MIDI, the battery.
  *   web/emu/build.sh  ->  build/emu/{index.html, worklet.js, melodee.wasm} */
+#define MELODEE_PUNTO 1
 #include <stdint.h>
 #define main melodee_ui_test_main
 #include "ui_test.c"

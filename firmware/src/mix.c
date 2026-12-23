@@ -78,6 +78,9 @@ static uint32_t division_samples(uint32_t quarter, uint32_t div)
 static uint32_t div_samples(uint32_t div) { return division_samples(beat_samples(), div); }
 
 #include "punch.c"
+#if MELODEE_PUNTO
+#include "punto_sound.c"
+#endif
 
 /* The sequencer runs on musical units on every clock, so tracks, recordings, ARPs and the clock out cannot slide against
  * each other: 24 clocks/beat and every division divide exactly. A tempo only sets how fast units pass (int_clock_units,
@@ -303,6 +306,9 @@ static __attribute__((noinline)) void mix_part(track_t *t,uint32_t n)
     AP_START(mix_start);
     if(rendered){
         mix_solo(t,part_buf,n);
+#if MELODEE_PUNTO
+        punto_track_fx((uint32_t)(t-trk),part_buf,spread_on?spread_buf:0,n);
+#endif
         if(spread_on)mix_spread(t,part_buf,n);
         else{
             mix_cache_t *mc=&mix_cache[(uint32_t)(t-trk)];

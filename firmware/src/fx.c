@@ -418,6 +418,9 @@ static __attribute__((noinline,section(".audio_text"))) void fx_zero(fx_state_t 
 }
 static __attribute__((noinline)) void *fx_memory(uint32_t id,uint32_t bytes){return resource_get(id,bytes);}
 typedef struct {fx_state_t *f;int16_t *mem;int32_t target;int16_t third;uint8_t active,shared;} fx_plan_t;
+#if MELODEE_PUNTO
+static void punto_delay_run(fx_state_t *f,int16_t *mem,uint32_t n,int32_t target);   /* punto_sound.c */
+#endif
 /* CPU0 owns allocation, releases and control snapshots. A worker receives
  * only fixed handles, preventing a retired worker from interrupting the arena. */
 static void fx_slot_prepare(fx_plan_t *plan,uint32_t si,const int16_t *p)
@@ -461,10 +464,17 @@ static void fx_slot_prepare(fx_plan_t *plan,uint32_t si,const int16_t *p)
     if(profiling){f->rate=(fx_profile_control>>12u)&127u;f->character=(fx_profile_control>>19u)&127u;}
 #endif
     int16_t *mem=0;
-    if(f->type==FX_ROOM || f->type==FX_CHORUS || f->type==FX_REVERB || fx_sloop_type(f->type)){
+    if(f->type==FX_ROOM || f->type==FX_CHORUS || f->type==FX_REVERB || fx_sloop_type(f->type)
+#if MELODEE_PUNTO
+       || f->type==FX_ECHO
+#endif
+      ){
         if(f->type==FX_REVERB)for(uint32_t k=0;k<FX_STATE_COUNT;k++)
             if(k!=si && fx_state[k].type==FX_REVERB && resource[RES_FX0+k].size)return;
         uint32_t bytes=f->type==FX_REVERB?sizeof(fx_sloop_reverb_t):fx_sloop_type(f->type)?fx_sloop_insert_bytes(f->type):2048u;
+#if MELODEE_PUNTO
+        if(f->type==FX_ECHO)bytes=PD_LEN*sizeof(int16_t);
+#endif
         if(!f->failed && !resource[RES_FX0+si].size){
             void *(*volatile allocate)(uint32_t,uint32_t)=fx_memory;mem=allocate(RES_FX0+si,bytes);if(!mem)f->failed=1;
         }else if(resource[RES_FX0+si].size)mem=resource[RES_FX0+si].ptr;
@@ -482,6 +492,9 @@ static __attribute__((noinline,section(".audio_text"))) int fx_slot_run(const fx
     if(fx_sloop_type(f->type)){
         fx_sloop_insert_run(f,(fx_sloop_insert_t *)mem,n,target,fx_left,fx_right,plan->third,plan->shared);
     }
+#if MELODEE_PUNTO
+    else if(f->type==FX_ECHO){void (*volatile run)(fx_state_t *,int16_t *,uint32_t,int32_t)=punto_delay_run;run(f,mem,n,target);}
+#endif
     else if(f->type==FX_REVERB){fx_sloop_reverb_run(f,(fx_sloop_reverb_t *)mem,n,target,fx_left,fx_right);}
     else if(f->type==FX_CHORUS){
         if(!n)return 1;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: buttons, knobs, lights and screen (firmware/src/punto_ui.c) on ui_test.c's stubs.
  * With a directory as argument the screens are written there as PPM. */
+#define MELODEE_PUNTO 1
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
 #include "../firmware/src/punto_ui.c"
@@ -141,6 +142,25 @@ int main(int argc, char **argv)
     fm1_in.notes = 0; p_run(8000); p_frame();
     bad += pcheck("a key: the loop gives way, and comes back", hand && !punto.hand);
     p_turn(EN_SELECT, -1);
+    p_tap(B_EDIT); p_turn(EN_K1, -30); shot("g2_edit");
+    bad += pcheck("EDIT: the selected track's sound", psnd.v[0][PS_CUT] < 80 && psnd.v[1][PS_CUT] == 100 && gray());
+    p_run(1300); p_frame(); shot("g3_edit");
+    p_tap(B_EDIT); p_turn(EN_K2, 12); p_run(1300); p_frame(); shot("g4_edit2");
+    bad += pcheck("EDIT again: its effects", psnd.v[0][PS_DELAY] > 5 && song.g[G_MFX2TYPE] == FX_ECHO && !psnd.v[0][PS_RES]);
+    p_turn(EN_K2, -100);
+    p_press(B_FX); p_run(500); let_go();
+    bad += pcheck("FX held and let go: the page before, the keys are notes", punto_ui_page() == PU_EDIT2 && !punch_panel_lock);
+    p_press(B_FX); shot("g5_fx");
+    fm1_in.notes = host_notes = 1u << 5; p_run(60); p_frame(); shot("g6_fx_tasto");
+    int on = punch.cur >= 0 && !live_held[0][0] && !live_held[0][1] && !live_held[0][2] && !punto.hand;
+    fm1_in.notes = 0; p_run(60); p_frame();
+    bad += pcheck("FX held, a key: an effect, no note, no loop interrupted", on && punch.req < 0);
+    let_go(); int free = !punch_panel_lock;
+    p_tap(B_FX); int locked = punch_panel_lock && punto_ui_page() == PU_FX;
+    p_turn(EN_K1, -1); shot("g7_fx_tempo");
+    bad += pcheck("FX tapped: the keys stay effects; its knobs", free && locked && psnd.m[PM_TIME] == 3);
+    p_tap(B_FX); locked = punch_panel_lock; p_tap(B_FX); p_tap(B_HOME);
+    bad += pcheck(".. until the next tap, or another page", !locked && !punch_panel_lock && punto_ui_page() == PU_HOME);
     p_press(B_REC); p_run(1000); p_frame();
     int kept = punto.loop[0].state != PT_EMPTY;
     p_run(600); p_frame(); p_run(5); p_frame(); shot("h_rec_tenuto"); let_go();

@@ -187,6 +187,9 @@ static void punto_request(uint32_t k, uint32_t req)
 static void punto_block(void)
 {
     uint32_t req = punto.req, k, pos;
+#if MELODEE_PUNTO
+    punto_sound_block();
+#endif
     if (req) {
         punto.req = PTQ_NONE;
         punto_request(song.sel, req);

@@ -46,8 +46,8 @@
 <body>
 <main>
   <h1>PUNTO-1 nel browser</h1>
-  <p>SELECT sceglie il giro o Klek, ALGORITHM regola la Klekiness. Con <b>SEQ</b> scegli i tempi (KNOB 2) e la loro durata (KNOB 3), con <b>GLO</b> i BPM (KNOB 4), con <b>HOME</b> i volumi. REC registra il giro, che si chiude da solo; se altri giri suonano, parte quando ricominciano tutti insieme. Tenuto 1,5 secondi cancella il giro, 5 secondi tutti. Se suoni su un giro che va, lui tace e torna dal suo inizio quando smetti. Si suona con il mouse o con le lettere scritte sui tasti;
-    <b>Invio</b> è REC, <b>Spazio</b> è PLAY, <b>A</b> tenuto è ARP, il Taglio: resta solo il primo giro. Le manopole si trascinano in su e in giù. Non si salva niente.</p>
+  <p>SELECT sceglie il giro o Klek, ALGORITHM regola la Klekiness. Con <b>SEQ</b> scegli i tempi (KNOB 2) e la loro durata (KNOB 3), con <b>GLO</b> i BPM (KNOB 4), con <b>HOME</b> i volumi. <b>EDIT</b> è il suono della traccia scelta, premuto di nuovo i suoi effetti. <b>FX</b> trasforma i tasti in effetti su tutto: toccalo per entrare e per uscire, oppure tienilo premuto. REC registra il giro, che si chiude da solo; se altri giri suonano, parte quando ricominciano tutti insieme. Tenuto 1,5 secondi cancella il giro, 5 secondi tutti. Se suoni su un giro che va, lui tace e torna dal suo inizio quando smetti. Si suona con il mouse o con le lettere scritte sui tasti;
+    <b>Invio</b> è REC, <b>Spazio</b> è PLAY, <b>G</b> è FX, <b>A</b> tenuto è ARP, il Taglio: resta solo il primo giro. Le manopole si trascinano in su e in giù. Non si salva niente.</p>
   <div class="device" id="device">
     <div class="poweron" id="poweron"><button id="power">Accendi</button></div>
   </div>
@@ -189,7 +189,7 @@ for (const k of knobs) {
   });
 }
 function onKey(e, down) {
-  const b = { Enter: BTN.REC, Space: BTN.PLAY, KeyA: BTN.ARP }[e.code], k = TRACKER[e.code];
+  const b = { Enter: BTN.REC, Space: BTN.PLAY, KeyA: BTN.ARP, KeyG: BTN.FX }[e.code], k = TRACKER[e.code];
   if ((k === undefined && b === undefined) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("select, [role=slider]")) return;
   e.preventDefault();
   if (e.repeat) return;

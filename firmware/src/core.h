@@ -154,7 +154,11 @@ enum {                          /* per-track parameters */
 /* Append-only effect IDs; shared pickers leave MIDI-only IDs empty. */
 enum { FX_OFF, FX_PHASER, FX_WIDTH, FX_FORMANT, FX_TAPE, FX_SPIT, FX_ECHO, FX_ROOM, FX_REVERB, FX_CHORUS, FX_AUDIO_COUNT, FX_MIDIVERB = FX_AUDIO_COUNT, FX_MIDIDELAY, FX_SOFT, FX_HARD, FX_FOLD, FX_FUZZ, FX_CRUSH, FX_FLANGER, FX_PEDAL_PHASER, FX_PEDAL_CHORUS, FX_COUNT };
 /* Slot 6 stays retired. Slot 8 is the SLOOP reverb replacement. */
+#if MELODEE_PUNTO                      /* PUNTO-1's delay is slot 6 (punto_sound.c) */
+static int fx_retired(int32_t type) { (void)type; return 0; }
+#else
 static int fx_retired(int32_t type) { return type == FX_ECHO; }
+#endif
 static int fx_sloop_type(int32_t t){return t>=FX_SOFT && t<=FX_PEDAL_CHORUS;}
 static int fx_sloop_swept(int32_t t){return t>=FX_FLANGER && t<=FX_PEDAL_CHORUS;}
 static int fx_third_control(int32_t t){return fx_sloop_swept(t) || t==FX_ROOM || t==FX_REVERB;}
