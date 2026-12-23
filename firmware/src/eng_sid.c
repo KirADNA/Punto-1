@@ -516,10 +516,17 @@ static void sid_render_into(track_t *t,voice_t *v,int32_t *out,uint32_t n,const 
         v->ph[k] = ph[k];
         s->noise[k] = noise[k];
     }
+#if MELODEE_PUNTO                                      /* a filter nearly shut rounds to a standstill away from 0: settled too, or a
+                                                        * voice nobody hears would never be free again */
+    int still = o > -32 && o < 32 && s->ic1 == ic1 && s->ic2 == ic2 && s->xlp == xlp && s->xhp == xhp;
+#else
+    const int still = 0;
+#endif
     s->held = held;
     s->ic1 = ic1; s->ic2 = ic2; s->xlp = xlp; s->xhp = xhp;
     /* settled: what is left is a tail below -50 dB or the integrators' rounding residue (a few LSB of DC) */
     s->quiet = o > -32 && o < 32 && xlp > -128 && xlp < 128 && ic1 > -256 && ic1 < 256 && ic2 > -256 && ic2 < 256;
+    s->quiet |= (uint8_t)still;
 }
 
 static void sid_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)

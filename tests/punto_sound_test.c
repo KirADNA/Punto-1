@@ -416,6 +416,68 @@ static int test_quarter(void)
     for (uint32_t i = 0; i < NLOOP; i++) punto_wipe(i);
     return bad;
 }
+/* and all the way: SEL and a key, recorded, heard again from the loop. A tone's place to the cent */
+static int fine(const float *y, uint32_t note)
+{
+    double best = 0; int at = 0;
+    for (int c = -40; c <= 110; c += 2) {
+        double sum = 0;
+        for (int h = 1; h <= 5; h++) {
+            double w = 2 * M_PI * 440 * pow(2, ((double)note - 69 + c / 100.0) / 12) * h / FS, k = 2 * cos(w), a = 0, b = 0;
+            for (uint32_t i = FS / 10; i < FS; i++) { double s = y[i] * (0.5 - 0.5 * cos(2 * M_PI * (i - FS / 10) / (FS * 0.9))) + k * a - b; b = a; a = s; }
+            sum += a * a + b * b - k * a * b;
+        }
+        if (sum > best) best = sum, at = c;
+    }
+    return at;
+}
+static int test_quarter_loop(void)
+{
+    int good = 1, all = 0, least = 999, most = -999;
+    char b[120];
+    punto.sel_mask = 1u << 3;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++, all++) {
+        int c[2]; uint32_t note = t ? 57 : 45;
+        for (uint32_t q = 0; q < 2; q++) {
+            reset(ENGI_FM6); choose(t, k); song.sel = 0; song.g[G_BPM] = 120;
+            for (uint32_t i = 0; i < NLOOP; i++) punto.loop[i].state = PT_EMPTY;
+            memset(h1_more, 0, sizeof h1_more); for (uint32_t i = 0; i < NVOICE; i++) h1_more[0][i].rng = 1000;
+            memset(h1_part, 0, sizeof h1_part); h1_last[0] = 0; vage = 0;
+            trk[KLEK].p[P_LEVEL] = 0;            /* (Klek would be measured too) */
+            punto.loop[0].len = 8; punto.loop[0].div = 1; punto.loop[0].bars = 1; punto.req = PTQ_REC;
+            for (uint32_t i = 0; i < 4 * FS && punto.loop[0].state != PT_REC; i += CTL) run((double)CTL / FS);
+            fm1_in.buttons = q << 3; input_on(&trk[0], note, 100); fm1_in.buttons = 0; run(1.1); input_off(&trk[0], note);
+            for (uint32_t i = 0; i < 4 * FS && punto.loop[0].state != PT_PLAY; i += CTL) run((double)CTL / FS);
+            npcm = 0; run(1); c[q] = fine(pcm, note);
+            seq_stop(); run(0.05); punto_wipe(0);
+        }
+        int up = c[1] - c[0];
+        if (up < 46 || up > 54) {                /* (these two waver by themselves, elsewhere at every note) */
+            good &= up > 34 && up < 66 && (!strcmp(PUNTO_SOUND[t][k].name, "Busted Dusted") || !strcmp(PUNTO_SOUND[t][k].name, "Static"));
+            printf("  %s: %+d cents\n", PUNTO_SOUND[t][k].name, up);
+            continue;
+        }
+        if (up < least) least = up;
+        if (up > most) most = up;
+    }
+    punto.sel_mask = 0;
+    snprintf(b, sizeof b, "SEL: recorded, the %d sounds come back %d to %d cents higher, the two that waver about so", all, least, most);
+    return check(b, good);
+}
+static int test_free(void)                       /* every sound, its filter shut: once let go the voices are free again */
+{
+    int good = 1;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) for (uint32_t cut = 0; cut < (PUNTO_SOUND[t][k].engine == 3u ? 5u : 1u); cut++) {
+        uint32_t busy = 0;
+        reset(ENGI_FM6); choose(t, k); psnd.v[0][PS_REL] = 1;
+        if (cut) trk[0].p[P_E0 + 4] = (int16_t)(cut - 1u);   /* (a MIDI controller can) */
+        for (uint32_t n = 0; n < 6; n++) { input_on(&trk[0], 70 + n * 5, 100); run(0.05); input_off(&trk[0], 70 + n * 5); run(0.02); }
+        run(4);
+        for (uint32_t v = 0; v < NVOICE; v++) busy += trk[0].v[v].active;
+        if (busy) { good = 0; printf("  %s%s: %u voices\n", PUNTO_SOUND[t][k].name, cut ? ", filter shut" : "", busy); }
+    }
+    return check("let go, every sound's voices are free again, the filter shut too", good);
+}
 /* the heaviest case: everything on, on all the tracks, all sounding, a performance effect held */
 static double load(int fx, int punchfx)
 {
@@ -450,7 +512,7 @@ static int test_load(void)
 }
 int main(void)
 {
-    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_load();
+    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_free() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }
