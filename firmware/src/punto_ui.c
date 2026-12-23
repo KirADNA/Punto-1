@@ -2,7 +2,7 @@
  * PUNTO-1: buttons, knobs, lights and a provisional screen for the loops (punto.c). It takes the place of
  * Melodee's UI in the main loop; only its maintenance screens (boot work, the UBOOT countdown) are still Melodee's.
  *   SELECT  the track the keys and the buttons below belong to: loop 1, 2, 3 or Klek. While adding notes it ends that; a first take holds it
- *   ALGORITHM  Klekiness, 0..100         PRESETS  (the sounds, to come)
+ *   ALGORITHM  Klekiness, 0..100         PRESETS  the selected track's sound (punto_sounds.h)
  *   REC     an empty loop: record one pass; then add notes, on / off; held 1.5 s: clear the loop, 5 s: all of them.
  *           A red dot blinks while recording; on Klek a yellow one says no
  *   PLAY    start / stop, all the loops          OCT- OCT+  the keys' octave, both: back to 0
@@ -11,7 +11,8 @@
  *   SEQ     KNOB 2 the selected loop's beats, 1..64 (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
  *           (only while the loop is empty)
  *   GLO     KNOB 4 the tempo
- *   EDIT    the selected track's filter, resonance, attack, release; again: its fuzz, delay, reverb, chorus
+ *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
+ *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
  *           the next tap or another page. The knobs: the delay's time and repeats, the reverb's size and tone */
 #define PU_BG 0x0000u
@@ -25,7 +26,8 @@
 #define PU_DENY_MS 700u
 #define PU_KK_MS 1200u
 #define PU_TAP_MS 400u
-enum { PU_HOME, PU_SEQ, PU_GLO, PU_EDIT, PU_EDIT2, PU_FX };
+#define PU_SOUND 9u                              /* pu.kk: a sound chosen */
+enum { PU_HOME, PU_SEQ, PU_GLO, PU_CHAR, PU_EDIT, PU_EDIT2, PU_FX };
 static struct {
     uint32_t rec_ms, kk_ms, fx_ms;
     uint8_t rec_down, deny, kk;                  /* REC is down, 2: the loop is cleared, all next; REC on Klek; a knob turned: its value is shown large, 1.. */
@@ -33,6 +35,7 @@ static struct {
     int8_t map_fx;                               /* .. with this one playing */
     uint8_t fx_down, fx_lock;                    /* FX is down, 2: and has been used; the keys stay effects */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
+    uint8_t sound[NPART];                        /* 1..: PUNTO_SOUND's; 0: none loaded yet */
 } pu = {.force = 1};
 
 static int punto_ui_melodee(void) { return boot_work.state || ui.uboot; }
@@ -49,7 +52,21 @@ static void punto_ui_byte(uint32_t role, int32_t s, volatile uint8_t *v, int32_t
     pu.kk = (uint8_t)(2u + role - EN_K1);
     pu.kk_ms = fm1_ms;
 }
-static uint32_t punto_ui_page(void) { return pu.fx_down || pu.fx_lock ? PU_FX : pu.page; }
+static int punto_ui_character(void) { return trk[song.sel].eng_req == ENGI_H1; }
+static uint32_t punto_ui_page(void)
+{
+    return pu.fx_down || pu.fx_lock ? PU_FX : pu.page == PU_CHAR && !punto_ui_character() ? PU_EDIT : pu.page;
+}
+static void punto_ui_sound(uint32_t t, uint32_t n)
+{
+    const punto_sound_t *s = &PUNTO_SOUND[t][n];
+    psnd.trim[t] = s->gain;                      /* (first: a note right after it must have it) */
+    undo_depth++;                                /* (Melodee's undo is not here) */
+    engine_load_of(&trk[t], s->engine, s->preset);
+    punto_one_voice(&trk[t]);
+    undo_depth--;
+    pu.sound[t] = (uint8_t)(n + 1u);
+}
 static void punto_ui_input(void)
 {
     uint32_t pressed, notes, k, rec, both, page;
@@ -65,6 +82,13 @@ static void punto_ui_input(void)
     if (scr_input(pressed, notes)) return;
     for (k = 0; k < NE; k++) s[k] = panel_enc(k);
     panel_moved = 0;
+    for (k = 0; k < NPART; k++) if (!pu.sound[k]) punto_ui_sound(k, 0);
+    if (s[EN_PRESET]) {
+        uint32_t was = pu.sound[song.sel] - 1u, now = (uint32_t)clamp((int32_t)was + s[EN_PRESET], 0, (int32_t)punto_sounds(song.sel) - 1);
+        if (now != was) punto_ui_sound(song.sel, now);
+        pu.kk = PU_SOUND;
+        pu.kk_ms = fm1_ms;
+    }
     k = punto_busy();
     if (s[EN_SELECT] && (k == NLOOP || punto.loop[k].state == PT_DUB))
         song.sel = (uint8_t)clamp((int32_t)song.sel + s[EN_SELECT], 0, KLEK);
@@ -78,7 +102,7 @@ static void punto_ui_input(void)
     if ((pressed >> panel.btn[B_HOME]) & 1u) page = PU_HOME;
     if ((pressed >> panel.btn[B_SEQ]) & 1u) page = PU_SEQ;
     if ((pressed >> panel.btn[B_GLO]) & 1u) page = PU_GLO;
-    if ((pressed >> panel.btn[B_EDIT]) & 1u) page = page == PU_EDIT ? PU_EDIT2 : PU_EDIT;
+    if ((pressed >> panel.btn[B_EDIT]) & 1u) page = page == PU_CHAR && punto_ui_character() ? PU_EDIT : page == PU_CHAR || page == PU_EDIT ? PU_EDIT2 : punto_ui_character() ? PU_CHAR : PU_EDIT;
     if (pressed & (1u << panel.btn[B_HOME] | 1u << panel.btn[B_SEQ] | 1u << panel.btn[B_GLO] | 1u << panel.btn[B_EDIT])) {
         pu.page = (uint8_t)page;
         pu.fx_lock = pu.kk = 0;
@@ -95,6 +119,13 @@ static void punto_ui_input(void)
         for (k = 0; k < PM_N; k++) punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &psnd.m[k], k == PM_TIME ? (int32_t)PD_DIVS - 1 : 100);
     else if (page == PU_EDIT || page == PU_EDIT2) {
         for (k = 0; k < 4u; k++) punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)], 100);
+    } else if (page == PU_CHAR) {
+        for (k = 0; k < 4u; k++) {
+            uint8_t v = (uint8_t)trk[song.sel].p[P_E1 + k];
+            if (!s[EN_K1 + k]) continue;
+            punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &v, 100);
+            trk[song.sel].p[P_E1 + k] = v;
+        }
     } else if (page == PU_HOME) {
         for (k = 0; k <= KLEK; k++) punto_ui_knob(EN_K1 + k, s[EN_K1 + k], &trk[k].p[P_LEVEL], &TP[P_LEVEL]);
     } else if (page == PU_GLO) {
@@ -136,7 +167,7 @@ static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song
 static void punto_ui_leds(void)
 {
     static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX};
-    static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_FX};
+    static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_EDIT, B_EDIT, B_EDIT, B_FX};
     static uint8_t ready;
     uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
     uint32_t k, st = punto_ui_state(), blink = (fm1_ms / 250u) & 1u;
@@ -231,7 +262,7 @@ static void punto_ui_lamp(uint16_t c)
 static int32_t punto_ui_value(uint32_t page, uint32_t k, char *b)
 {
     static const char *const TIME[PD_DIVS] = {"1/16", "1/8T", "1/8", "1/4T", "1/8.", "1/4"};
-    int32_t v = page == PU_FX ? psnd.m[k] : psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)];
+    int32_t v = page == PU_CHAR ? trk[song.sel].p[P_E1 + k] : page == PU_FX ? psnd.m[k] : psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)];
     if (page == PU_FX && k == PM_TIME) {
         str_cpy(b, TIME[v], 8);
         return v * 100 / ((int32_t)PD_DIVS - 1);
@@ -295,11 +326,11 @@ static int punto_ui_map(uint32_t page)
 static void punto_ui_frame(void)
 {
     static const char *const NAME[] = {"VUOTO", "CONTO", "ATTENDO", "REGISTRO", "SUONA", "AGGIUNGO"};
-    static const char *const LABEL[6][4] = {{"VOL 1", "VOL 2", "VOL 3", "KLEK"}, {"", "TEMPI", "DURATA", ""}, {"", "", "", "BPM"},
+    static const char *const LABEL[7][4] = {{"VOL 1", "VOL 2", "VOL 3", "KLEK"}, {"", "TEMPI", "DURATA", ""}, {"", "", "", "BPM"}, {"", "", "", ""},
         {"FILTRO", "RISO", "ATT", "RIL"}, {"FUZZ", "DELAY", "REVERB", "CHOR"}, {"DELAY", "RIPETE", "REVERB", "TONO"}};
     static const char *const FULL[3][4] = {{"FILTRO", "RISONANZA", "ATTACCO", "RILASCIO"}, {"FUZZ", "DELAY", "REVERB", "CHORUS"},
         {"TEMPO DELAY", "RIPETIZIONI", "AMBIENTE", "TONO REVERB"}};
-    static const uint8_t AT[6][4] = {{30, 90, 150, 210}, {24, 82, 158, 214}, {30, 90, 150, 210}, {30, 90, 150, 210}, {26, 84, 148, 211}, {26, 86, 152, 212}};
+    static const uint8_t AT[7][4] = {{30, 90, 150, 210}, {24, 82, 158, 214}, {30, 90, 150, 210}, {30, 90, 150, 210}, {30, 90, 150, 210}, {26, 84, 148, 211}, {26, 86, 152, 212}};
     uint32_t sel = song.sel, st = punto_ui_state(), k, left = punto_ui_left(), klek = sel == KLEK, page = punto_ui_page();
     int32_t bar = -1;
     uint32_t count = st == PT_COUNT ? cin_left : st == PT_WAIT ? left : 0u, all = pu.rec_down == 2u && punto_first() < NLOOP;
@@ -315,8 +346,16 @@ static void punto_ui_frame(void)
         int32_t fx = punch.req >= 0 ? punch.req : punch.cur;
         what = fx < 0 ? "EFFETTI" : punch_needs_ring(fx) && punch_memory_failed ? "MANCA MEMORIA" : PUNCH_NAME[fx];
     }
-    if (pu.kk && page < PU_EDIT) pu.kk = 1;
-    if (pu.kk) what = pu.kk == 1u ? "KLEKINESS" : FULL[page - PU_EDIT][pu.kk - 2u];
+    if (pu.kk > 1u && pu.kk != PU_SOUND && page < PU_CHAR) pu.kk = 0;
+    if (pu.kk == PU_SOUND && page == PU_FX) what = PUNTO_SOUND[sel][pu.sound[sel] - 1u].name;
+    else if (pu.kk == PU_SOUND) {
+        str_cpy(b, klek ? "KIT " : sel == 0 ? "BASSO " : sel == 1u ? "LEAD " : "SPECIAL ", sizeof b);
+        fmt_int(b + str_len(b), pu.sound[sel]);
+        str_cpy(b + str_len(b), "/", 2);
+        fmt_int(b + str_len(b), (int32_t)punto_sounds(sel));
+        what = b;
+    } else if (pu.kk == 1u) what = "KLEKINESS";
+    else if (pu.kk) what = page == PU_CHAR ? ENGINES[ENGI_H1]->edit[pu.kk - 1u].label : FULL[page - PU_EDIT][pu.kk - 2u];
     if (all) {
         str_cpy(b, "CANCELLO TUTTO: ", sizeof b);
         fmt_int(b + 16, (int32_t)(clamp((int32_t)(PU_ALL_MS + 999u - (fm1_ms - pu.rec_ms)), 0, PU_ALL_MS) / 1000));
@@ -335,12 +374,16 @@ static void punto_ui_frame(void)
     if (!punto_ui_map(page)) {
     /* its length, large; in its place what is left before its start, Klek's groups, or the Klekiness just turned */
     if (pu.kk == 1u) { fmt_int(b, punto.klekiness); bar = punto.klekiness; }
+    else if (pu.kk == PU_SOUND) str_cpy(b, PUNTO_SOUND[sel][pu.sound[sel] - 1u].name, sizeof b);
     else if (pu.kk) bar = punto_ui_value(page, pu.kk - 2u, b);
     else if (count) fmt_int(b, (int32_t)count);
     else if (klek) punto_ui_groups(b);
     else punto_ui_len(b, l);
     cv_begin(240, 60, PU_BG);
-    cv_text_c(120, 4, TY_HR, b, PU_INK, PU_BG);
+    {
+        const aafont_t *f = pu.kk != PU_SOUND || text_w(TY_HR, b) <= 228 ? TY_HR : text_w(TY_VL, b) <= 228 ? TY_VL : TY_TX;
+        cv_text_c(120, f == TY_HR ? 4 : f == TY_VL ? 14 : 18, f, b, PU_INK, PU_BG);
+    }
     if (bar >= 0) {
         cv_rect(20, 55, 200, 4, PU_LOW);
         cv_rect(20, 55, bar * 2, 4, PU_INK);
@@ -349,7 +392,7 @@ static void punto_ui_frame(void)
     for (k = 0; k <= KLEK; k++) punto_ui_track(k);
     }
     /* the four knobs; gray: not now */
-    if (page >= PU_EDIT)
+    if (page >= PU_CHAR)
         for (k = 0; k < 4u; k++) punto_ui_value(page, k, v[k]);
     else if (page == PU_HOME)
         for (k = 0; k <= KLEK; k++) fmt_int(v[k], trk[k].p[P_LEVEL]);
@@ -365,7 +408,7 @@ static void punto_ui_frame(void)
         cv_text_c(120, 12, TY_LB, "conta il primo giro", PU_MID, PU_BG);
     else for (k = 0; k < 4u; k++) {
         int off = page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (k == 2u && st != PT_EMPTY));
-        cv_text_c(AT[page][k], 4, TY_LB, LABEL[page][k], PU_MID, PU_BG);
+        cv_text_c(AT[page][k], 4, TY_LB, page == PU_CHAR ? ENGINES[ENGI_H1]->edit[k + 1u].label : LABEL[page][k], PU_MID, PU_BG);
         cv_text_c(AT[page][k], 21, TY_LB, v[k], off ? PU_MID : PU_INK, PU_BG);
     }
     cv_blit(0, 200);

@@ -148,6 +148,29 @@ int main(int argc, char **argv)
     p_tap(B_EDIT); p_turn(EN_K2, 12); p_run(1300); p_frame(); shot("g4_edit2");
     bad += pcheck("EDIT again: its effects", psnd.v[0][PS_DELAY] > 5 && song.g[G_MFX2TYPE] == FX_ECHO && !psnd.v[0][PS_RES]);
     p_turn(EN_K2, -100);
+    /* PRESETS, and the page of a sound's own knobs */
+    uint32_t notes0 = trk[0].p[P_SLEN], n0 = punto.loop[0].state;
+    static recorded_note_t was[RECORD_MAX];
+    memcpy(was, recording, sizeof was);
+    p_turn(EN_PRESET, 1); shot("g8_preset");
+    bad += pcheck("PRESETS: the next sound, at once, the loop goes on", pu.sound[0] == 2 && trk[0].eng_req == ENGI_FM6 && trk[0].preset == 10 && song.playing);
+    p_turn(EN_PRESET, 3); p_run(1300); p_frame();
+    bad += pcheck(".. LAVA; its loop is as it was", pu.sound[0] == 5 && trk[0].eng_req == ENGI_H1 && punto.loop[0].state == n0 && (uint32_t)trk[0].p[P_SLEN] == notes0 &&
+                  !memcmp(was, recording, sizeof was));
+    p_tap(B_HOME); p_tap(B_EDIT); shot("g9_carattere");
+    int first = punto_ui_page() == PU_CHAR;
+    p_turn(EN_K1, 20); shot("ga_fold");
+    first &= trk[0].p[P_E1] > 50 && trk[0].p[P_E2] == 50 && psnd.v[0][PS_CUT] < 80;
+    p_tap(B_EDIT); int second = punto_ui_page() == PU_EDIT; p_tap(B_EDIT); second &= punto_ui_page() == PU_EDIT2; p_tap(B_EDIT);
+    bad += pcheck("EDIT with LAVA: its own knobs, the filter, the effects, and round", first && second && punto_ui_page() == PU_CHAR && gray());
+    p_turn(EN_PRESET, -1); shot("gb_clavinet");
+    bad += pcheck(".. a sound without: the filter at once", punto_ui_page() == PU_EDIT);
+    p_turn(EN_PRESET, 100); int last = pu.sound[0] == 8; p_turn(EN_PRESET, -100);
+    bad += pcheck("PRESETS stops at the ends", last && pu.sound[0] == 1 && trk[0].eng_req == ENGI_PROPHET);
+    p_turn(EN_SELECT, 2); p_turn(EN_PRESET, 1); shot("gc_special"); int sp = pu.sound[2] == 2 && pu.sound[0] == 1;
+    p_turn(EN_SELECT, 1); p_turn(EN_PRESET, 1); shot("gd_kit");
+    bad += pcheck(".. each track its own list, Klek his kits", sp && pu.sound[KLEK] == 2 && trk[KLEK].eng_req == ENGI_DRUM && trk[KLEK].preset == 1);
+    p_turn(EN_SELECT, -3); p_tap(B_HOME); p_tap(B_EDIT); p_tap(B_EDIT);
     p_press(B_FX); p_run(500); let_go();
     bad += pcheck("FX held and let go: the page before, the keys are notes", punto_ui_page() == PU_EDIT2 && !punch_panel_lock);
     p_press(B_FX); shot("g5_fx");

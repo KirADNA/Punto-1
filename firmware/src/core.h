@@ -80,7 +80,12 @@ _Static_assert(NSTEP <= 128u && NTRK * NPAT <= 128u, "recorded-note identifiers 
 #define USER_GENERAL 16u
 #define USER_NATIVE_P5 20u
 #define ENGI_MIDI 21u            /* 20 reserved for the Prophet user-preset namespace */
+#if MELODEE_PUNTO
+#define NENGINES 23
+#define ENGI_H1 22u              /* PUNTO-1's synths (eng_h1.c) */
+#else
 #define NENGINES 22               /* append engines without reusing preset namespaces */
+#endif
 #define USER_NATIVE_FM 17u
 #define USER_NATIVE_CZ 18u
 #define USER_NONE 65535u

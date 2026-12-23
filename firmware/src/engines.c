@@ -23,6 +23,10 @@
 #endif
 #include "eng_fm6.c"            /* FM6: 6-operator FM rendered as Dexed renders it (fm6_core.c) */
 #include "eng_midi.c"
+#if MELODEE_PUNTO
+#include "eng_h1.c"
+#include "punto_sounds.h"
+#endif
 #if MELODEE_SLICE
 #include "eng_slice.c"
 #else
@@ -152,6 +156,9 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_P5_TEST,                /* 19: Prophet (ANALOG's ID 0 stays reserved) */
     &ENG_RETIRED,                /* 20: Prophet user-preset namespace */
     &ENG_MIDI,                   /* 21: USB MIDI Track */
+#if MELODEE_PUNTO
+    &ENG_H1,                     /* 22 */
+#endif
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */

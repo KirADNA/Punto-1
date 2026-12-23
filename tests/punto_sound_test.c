@@ -26,7 +26,7 @@ static void sound(uint32_t t, uint32_t engine)
 }
 static void reset(uint32_t engine)
 {
-    static const __typeof__(psnd) clean = {.v = {{100}, {100}, {100}, {100}}, .m = {4, 40, 60, 60}, .cut = {127 << 8, 127 << 8, 127 << 8, 127 << 8}};
+    static const __typeof__(psnd) clean = {.trim = {64, 64, 64, 64}, .v = {{100}, {100}, {100}, {100}}, .m = {4, 40, 60, 60}, .cut = {127 << 8, 127 << 8, 127 << 8, 127 << 8}};
     host_tracks_init();
     memset(&punto.loop, 0, sizeof punto.loop);
     for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 8, punto.loop[k].div = 1;
@@ -34,7 +34,7 @@ static void reset(uint32_t engine)
     sound(0, engine);
     int32_t o[2 * CTL];
     memset(&psnd, 0, sizeof psnd);
-    for (uint32_t i = 0; i < NPART; i++) psnd.v[i][PS_CUT] = 100;
+    for (uint32_t i = 0; i < NPART; i++) psnd.v[i][PS_CUT] = 100, psnd.trim[i] = 64;
     for (uint32_t i = 0; i < 200; i++) mix_block(o, CTL);
     fx_clear_all();
     memcpy(&psnd, &clean, sizeof psnd);
@@ -163,6 +163,109 @@ static int test_shared(void)
     bad += check("Klek too: a closed filter takes the hats", hat < level(0, 0.1) * 0.3);
     return bad;
 }
+/* the lists on PRESETS: alike in level, in tune, and LAVA's own knobs */
+static double pitch(void)                        /* Hz: the first strong peak of the autocorrelation, 0.2 s into it */
+{
+    double e0 = 0, best = 0;
+    uint32_t a = FS / 5, n = FS / 5, at = 1, end = FS / 30;
+    for (uint32_t i = 0; i < n; i += 2) e0 += (double)pcm[a + i] * pcm[a + i];
+    for (uint32_t l = FS / 1000; l < end; l++) {
+        double c = 0, e = 0;
+        for (uint32_t i = 0; i < n; i += 2) { c += (double)pcm[a + i] * pcm[a + i + l]; e += (double)pcm[a + i + l] * pcm[a + i + l]; }
+        c /= sqrt(e0 * e + 1);
+        if (c > best + (end < FS / 30 ? 0 : 0.02)) { best = c; at = l; }
+        if (best > 0.9 && end == FS / 30) end = l + l / 8;      /* (there: its top) */
+    }
+    return (double)FS / at;
+}
+static void choose_on(uint32_t p, uint32_t t, uint32_t k)
+{
+    psnd.trim[p] = PUNTO_SOUND[t][k].gain;
+    host_preset(&trk[p], PUNTO_SOUND[t][k].engine, PUNTO_SOUND[t][k].preset);
+    punto_one_voice(&trk[p]);
+}
+static void choose(uint32_t t, uint32_t k) { choose_on(0, t, k); }
+/* a chord held on loop 3, then a bass, a lead, two drums, with the synth's voice budget: the least of its notes left */
+static uint32_t chord_left(uint32_t bass, uint32_t lead, uint32_t special)
+{
+    uint32_t left = 0, b = 0, l = 0;
+    int16_t budget = settings_budget;
+    settings_budget = 18;
+    reset(ENGI_FM6);
+    choose_on(0, 0, bass); choose_on(1, 1, lead); choose_on(2, 2, special); sound(KLEK, ENGI_DRUM);
+    run(0.1);
+    for (uint32_t k = 0; k < 3; k++) input_on(&trk[2], 60 + 4 * k, 100);
+    run(0.05);
+    input_on(&trk[0], 41, 100); input_on(&trk[1], 74, 100); trk_note_on(&trk[KLEK], 36, 100); trk_note_on(&trk[KLEK], 46, 100);
+    run(0.05);
+    settings_budget = budget;
+    for (uint32_t i = 0; i < NVOICE; i++) {
+        left += trk[2].v[i].active && trk[2].v[i].gate;
+        b += trk[0].v[i].active; l += trk[1].v[i].active;
+    }
+    return b == 1 && l == 1 ? left : 0;
+}
+static int test_lists(void)
+{
+    static const char *const KNOB[] = {"FOLD", "HEAT", "LEAN", "SUB"};
+    int bad = 0, names = 1;
+    char b[100];
+    double lo = 1e9, hi = 0;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
+        reset(ENGI_FM6); choose(t, k); run(0.1); npcm = 0;
+        input_on(&trk[0], t ? 60 : 41, 100); run(0.6);
+        double l = level(0.01, 0.4);
+        lo = fmin(lo, l); hi = fmax(hi, l);
+        names &= strlen(PUNTO_SOUND[t][k].name) < 24;
+    }
+    snprintf(b, sizeof b, "PRESETS: %u, %u, %u sounds, %u kits, one level (%.0f..%.0f)", punto_sounds(0), punto_sounds(1), punto_sounds(2), punto_sounds(3), lo, hi);
+    bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.6);
+    /* a loud sound follows a soft one's trim only from its own notes on */
+    reset(ENGI_FM6); choose(0, 0); run(0.1); input_on(&trk[0], 41, 100); run(0.5); npcm = 0; run(0.05); double was = peak();
+    choose(0, 1); npcm = 0; run(0.05);
+    snprintf(b, sizeof b, "a sound going away keeps its level (%.0f, %.0f)", was, peak());
+    bad += check(b, peak() < was * 1.5);
+    for (uint32_t k = 0; k < H1_MODELS; k++) {
+        double f[2], top = 0;                    /* (HOOVER swoops up into the note) */
+        int heard = 1;
+        for (uint32_t o = 0; o < 2; o++) {
+            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 0); trk[0].p[P_E0] = (int16_t)k; trk[0].p[P_E4] = 0;
+            run(0.5); npcm = 0; input_on(&trk[0], 57 + 7 * o, 100); run(0.6);
+            f[o] = remainder(12 * log2(pitch() / 440) + 69 - (57 + 7 * o), 12);     /* (HOLLOW and QUAKE have an octave more below) */
+        }
+        for (uint32_t q = 0; q < 16; q++) {      /* the corners */
+            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 0); trk[0].p[P_E0] = (int16_t)k;
+            for (uint32_t i = 0; i < 4; i++) trk[0].p[P_E1 + i] = (q >> i) & 1u ? 100 : 0;
+            run(0.3); npcm = 0; input_on(&trk[0], 24 + 6 * q, 127); run(0.3);
+            top = fmax(top, peak()); heard &= peak() > 20 || !(q & 2u);
+        }
+        snprintf(b, sizeof b, "LAVA %s: in tune (%+.2f %+.2f), bounded (%.0f)", N_H1_MODEL[k], f[0], f[1], top);
+        bad += check(b, heard && top < 60000 && fabs(f[0]) < (k == H1_HOOVER ? 0.5 : 0.15) && fabs(f[1]) < (k == H1_HOOVER ? 0.5 : 0.15));
+    }
+    for (uint32_t i = 0; i < 4; i++) {
+        uint32_t h[2]; double hi2[2];
+        for (uint32_t v = 0; v < 2; v++) {
+            reset(ENGI_FM6); host_preset(&trk[0], ENGI_H1, 2); trk[0].p[P_E1 + i] = (int16_t)(v ? 90 : 10);
+            run(0.5); npcm = 0; input_on(&trk[0], 57, 100); run(0.5); h[v] = crc(); hi2[v] = treble(0.05, 0.4);
+        }
+        snprintf(b, sizeof b, "LAVA %s: heard (%.4f, %.4f)", KNOB[i], hi2[0], hi2[1]);
+        bad += check(b, h[0] != h[1] && fabs(hi2[1] / hi2[0] - 1) > 0.05);
+    }
+    uint32_t whole = 0, least = 3;
+    for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < 3; q += 2) {
+        uint32_t c = chord_left(i, l, q);
+        whole += c == 3; least = c < least ? c : least;
+    }
+    snprintf(b, sizeof b, "a chord of three under bass, lead and Klek: whole in %u of %u, else %u", whole, 16 * punto_sounds(1), least);
+    bad += check(b, whole >= 16 * punto_sounds(1) - 2 && least >= 2);
+    double cost[2];
+    for (uint32_t v = 0; v < 2; v++) {
+        reset(ENGI_FM6); choose(0, v ? 6 : 0); run(0.2); input_on(&trk[0], 41, 100); run(0.2);
+        double c = spent(); run(1); cost[v] = spent() - c;
+    }
+    printf("punto sound: host work, one note: Tight Bass 100, Shred %.0f\n", 100 * cost[1] / cost[0]);
+    return bad;
+}
 /* the heaviest case: everything on, on all the tracks, all sounding, a performance effect held */
 static double load(int fx, int punchfx)
 {
@@ -197,7 +300,7 @@ static int test_load(void)
 }
 int main(void)
 {
-    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_load();
+    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }
