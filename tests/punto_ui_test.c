@@ -72,6 +72,13 @@ int main(int argc, char **argv)
     p_turn(EN_K2, 9); p_turn(EN_K3, 3); shot("1b_glo"); glo &= punto.swing > 0 && punto_key == 3;
     p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
     p_turn(EN_K2, -90); punto_key = 0; punto.lights = 1; glo &= !punto.swing;
+    int names = 1;
+    for (uint32_t p = 0; p < 7u + H1_SYNTHS; p++) {
+        int32_t w = 0, n = 0;
+        for (uint32_t k = 0; k < 4u; k++) { const char *l = p < 7u ? PU_LABEL[p][k] : H1_KNOB[p - 7u][k].label; w += text_w(TY_LB, l); n += *l != 0; }
+        if (n && 228 - w < (n - 1) * 7) { names = 0; printf("  page %u: %d px of names\n", p, w); }
+    }
+    bad += pcheck("the knobs' names: room between them on every page", names);
     bad += pcheck("GLO: KNOB 1 the lights, KNOB 2 the swing, KNOB 3 the key", glo);
     song.g[G_BPM] = 120;
     p_tap(B_SEQ); p_turn(EN_K4, -5);
@@ -81,7 +88,7 @@ int main(int argc, char **argv)
     p_turn(EN_K3, -3); p_turn(EN_K3, 1); p_turn(EN_K2, -3);
     bad += pcheck(".. within their range", punto.loop[0].len == 7 && punto.loop[0].div == 1);
     p_turn(EN_K4, 2); shot("2b_battute"); int bars = punto.loop[0].bars == 4 && punto_fit(0) == 4 && punto_ui_every(0) == 7;
-    p_turn(EN_K4, 5); bars &= punto.loop[0].bars == 8; p_turn(EN_K2, 5); shot("2c_massimo"); bars &= punto.loop[0].len == 8 && pu.say && !strcmp(pu.say, "MASSIMO 64 TEMPI");
+    p_turn(EN_K4, 5); bars &= punto.loop[0].bars == 8; p_turn(EN_K2, 5); shot("2c_massimo"); bars &= punto.loop[0].len == 8 && pu.say && !strcmp(pu.say, "MAX 64 BEATS");
     p_turn(EN_K4, -9); bars &= punto.loop[0].bars == 1; p_turn(EN_K2, 2); p_turn(EN_K4, 3); bars &= punto.loop[0].len == 10 && punto.loop[0].bars == 4;
     p_turn(EN_K4, -9); p_turn(EN_K2, -3); p_run(1600); p_frame();
     bad += pcheck("KNOB 4 the bars, 1 2 4 8, up to 64 beats in all", bars && punto.loop[0].len == 7 && punto.loop[0].bars == 1 && !pu.say);
@@ -142,13 +149,13 @@ int main(int argc, char **argv)
     p_tap(B_PLAY); p_run(5); int stopped = !song.playing; p_tap(B_PLAY); p_run(5);
     bad += pcheck(".. PLAY works as ever", stopped && song.playing);
     p_tap(B_ENV); shot("e8_mantra"); int loose = punto.mantra && pu.say && !strcmp(pu.say, "MANTRA");
-    p_run(1600); p_tap(B_ENV); shot("e9_senza_mantra"); loose &= !punto.mantra && pu.say && !strcmp(pu.say, "SENZA MANTRA"); p_run(1600); p_frame();
+    p_run(1600); p_tap(B_ENV); shot("e9_senza_mantra"); loose &= !punto.mantra && pu.say && !strcmp(pu.say, "MANTRA OFF"); p_run(1600); p_frame();
     bad += pcheck("ENV: Mantra on and off", loose);
     p_tap(B_LFO); shot("ea_storto"); int bent = punto.storto == 1 && pu.say && !strcmp(pu.say, "STORTO 3+2+2");
     p_run(3000); p_frame(); shot("eb_storto_gruppi"); bent &= punto.turn == 1;
     p_tap(B_LFO); bent &= punto.storto == 2 && !strcmp(pu.say, "STORTO 2+3+2");
     p_tap(B_LFO); bent &= !punto.storto && !strcmp(pu.say, "DRITTO 2+2+3"); p_run(3000); p_frame();
-    punto.loop[0].len = 15; p_run(10); p_tap(B_LFO); shot("ec_storto_lungo"); bent &= !strcmp(pu.say, "STORTO 1 DI 6"); punto.storto = 0; punto.loop[0].len = 7; p_run(4000); p_frame();
+    punto.loop[0].len = 15; p_run(10); p_tap(B_LFO); shot("ec_storto_lungo"); bent &= !strcmp(pu.say, "STORTO 1/6"); punto.storto = 0; punto.loop[0].len = 7; p_run(4000); p_frame();
     bad += pcheck("LFO: Storto one way, the other, and straight, Klek's groups on the screen", bent);
     p_turn(EN_ALGO, 5); shot("f_klekiness");
     int kk = punto.klekiness;
@@ -191,7 +198,7 @@ int main(int argc, char **argv)
     bad += pcheck(".. each track its own list, Klek his kits", sp && pu.sound[KLEK] == 2 && trk[KLEK].eng_req == ENGI_DRUM && trk[KLEK].preset == 1);
     p_turn(EN_PRESET, 1); shot("gg_analogica"); int own = trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] < 0;
     p_turn(EN_PRESET, -2); own &= trk[KLEK].p[P_E7] == 0 && !drum_patch[KLEK].c[D9_CH][2];
-    bad += pcheck("Analogica: its own drums, gone with the next kit", own);
+    bad += pcheck("Analog: its own drums, gone with the next kit", own);
     p_turn(EN_SELECT, -2); int guitar = pu.sound[1] == 1; p_turn(EN_PRESET, 1); guitar &= psnd.v[1][PS_FUZZ] == 60; shot("gh_dirty");
     p_turn(EN_PRESET, 1); guitar &= psnd.v[1][PS_FUZZ] == 0; p_turn(EN_PRESET, -2);
     bad += pcheck("Dirty Guitar: its fuzz comes and goes with it", guitar);
@@ -202,7 +209,7 @@ int main(int argc, char **argv)
     int apart = 1;
     for (uint32_t q = 0; q < H1_SYNTHS; q++) {
         int32_t at[4], end = 0;
-        punto_ui_apart(H1_KNOB[q], at);
+        const char *nm[4] = {H1_KNOB[q][0].label, H1_KNOB[q][1].label, H1_KNOB[q][2].label, H1_KNOB[q][3].label}; punto_ui_apart(nm, at);
         for (uint32_t i = 0; i < 4; i++) {
             int32_t w = text_w(TY_LB, H1_KNOB[q][i].label);
             apart &= at[i] - w / 2 >= end + 5;
@@ -252,11 +259,11 @@ int main(int argc, char **argv)
     bad += pcheck("SEL held: the selected loop's quarter tone", sel);
     p_tap(B_SAVE); int none_yet = punto_save_slot() == PROJ_SLOTS && pu.say; p_run(1600); p_frame(); none_yet &= !pu.say;
     p_press(B_SAVE); p_run(500); p_frame(); shot("ib_salvo"); p_run(500); p_frame(); shot("ic_salvato");
-    bad += pcheck("SAVE: a tap does not, held 1 s it saves", none_yet && punto_save_slot() < PROJ_SLOTS && !strcmp(pu.say, "SALVATO"));
+    bad += pcheck("SAVE: a tap does not, held 1 s it saves", none_yet && punto_save_slot() < PROJ_SLOTS && !strcmp(pu.say, "SAVED"));
     p_run(1600); p_frame(); int once = !pu.say; let_go();
     punto.klekiness = 12; int again = punto_load();
     bad += pcheck(".. once; and it comes back", once && again && punto.klekiness == 50);
-    song.playing = 1; p_press(B_SAVE); p_run(1000); p_frame(); shot("id_ferma"); int no = !strcmp(pu.say, "FERMA PER SALVARE"); let_go();
+    song.playing = 1; p_press(B_SAVE); p_run(1000); p_frame(); shot("id_ferma"); int no = !strcmp(pu.say, "STOP TO SAVE"); let_go();
     song.playing = 0; p_run(1600); p_frame();
     bad += pcheck(".. not while it plays: it says so", no);
     p_tap(B_OCTUP);
@@ -282,7 +289,7 @@ int main(int argc, char **argv)
     int follow = punto.loop[0].state == PT_PLAY && trk[0].p[P_SLEN] == 28 && punto_ui_bars_free();
     p_turn(EN_SELECT, 1); punto.loop[1].len = 5; punto.loop[1].div = 1; p_run(1600); p_frame(); shot("k_cinque");
     follow &= !punto_ui_bars_free() && punto_fit(1) == 4 && punto_ui_every(1) == 35;
-    p_turn(EN_K4, 1); shot("l_bloccate"); follow &= pu.say && !strcmp(pu.say, "BATTUTE BLOCCATE") && punto_fit(1) == 4;
+    p_turn(EN_K4, 1); shot("l_bloccate"); follow &= pu.say && !strcmp(pu.say, "BARS LOCKED") && punto_fit(1) == 4;
     punto.loop[1].len = 11; punto.loop[1].div = 2; p_run(1600); p_frame(); shot("m_undici");
     punto.loop[1].len = 5; punto.loop[1].div = 1; p_tap(B_REC); p_run(16000); p_frame(); p_turn(EN_SELECT, -1); p_run(1600); p_frame(); shot("n_due_giri");
     follow &= punto.loop[1].state == PT_PLAY && punto.lcm == 280 && !punto_ui_bars_free() && gray();

@@ -241,7 +241,7 @@ static int test_lists(void)
     psnd.v[0][PS_FUZZ] = 30; punto_dress(0, &PUNTO_SOUND[1][1], &PUNTO_SOUND[1][2]); punto_dress(0, &PUNTO_SOUND[1][0], &PUNTO_SOUND[1][1]);
     snprintf(b, sizeof b, "Dirty Guitar is not the clean one (%.2f), its FUZZ goes with it", sqrt(dd / ee));
     bad += check(b, own && psnd.v[0][PS_FUZZ] == 30 && dd > ee * 0.1);
-    /* Klek's kits: a beat as loud on each; Analogica is not the 808, and leaves nothing on it */
+    /* Klek's kits: a beat as loud on each; Analog is not the 808, and leaves nothing on it */
     static float kit[2][FS];
     static const uint8_t HIT[] = {36, 42, 38, 42, 36, 42, 38, 46};
     double klo = 1e9, khi = 0; dd = ee = 0;
@@ -254,7 +254,7 @@ static int test_lists(void)
         if (k == 0 || k == 2) memcpy(kit[k / 2], pcm, sizeof kit[0]);
     }
     for (uint32_t i = 0; i < FS; i++) { dd += (kit[1][i] - kit[0][i]) * (kit[1][i] - kit[0][i]); ee += kit[0][i] * kit[0][i]; }
-    snprintf(b, sizeof b, "the kits: one level (%.0f..%.0f), Analogica its own (%.2f)", klo, khi, sqrt(dd / ee));
+    snprintf(b, sizeof b, "the kits: one level (%.0f..%.0f), Analog its own (%.2f)", klo, khi, sqrt(dd / ee));
     int8_t left = 0; for (uint32_t i = 0; i < 16; i++) for (uint32_t j = 0; j < 4; j++) left |= drum_patch[KLEK].c[i][j];
     bad += check(b, khi < klo * 1.5 && dd > ee * 0.1 && !left && trk[KLEK].p[P_E7] == 0);
     /* a loud sound follows a soft one's trim only from its own notes on */

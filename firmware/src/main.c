@@ -5,13 +5,17 @@
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
 #if MELODEE_PUNTO
 #define BOOT_NAME "PUNTO-1"
-#define BOOT_LINE "Based on Melodee"
+#define BOOT_LINE "v0.1"                /* PUNTO-1's own */
+#define BOOT_FOOT "Based on Melodee " MELODEE_VERSION
+#define CRASH_LINE "PUNTO-1 crash"
 #define UI_INPUT punto_ui_input
 #define UI_LEDS punto_ui_leds
 #define UI_DRAW punto_ui_draw
 #else
 #define BOOT_NAME "MELODEE"
 #define BOOT_LINE "Multi-engine synth"
+#define BOOT_FOOT MELODEE_VERSION
+#define CRASH_LINE "Melodee crash"
 #define UI_INPUT ui_input
 #define UI_LEDS ui_leds
 #define UI_DRAW ui_draw
@@ -162,7 +166,7 @@ static void fm1_fault(const fm1_crash_t *c)
     fm1_audio_stop();
     scr_wake_now();
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
-    draw_text_line(0, 10, 240, TY_TX, "Melodee crash", UI_CRASH_INK, UI_CRASH_BG, 1);   /* (large type) */
+    draw_text_line(0, 10, 240, TY_TX, CRASH_LINE, UI_CRASH_INK, UI_CRASH_BG, 1);   /* (large type) */
     hexs(b, c->vec);
     draw_text_line(10, 48, 220, TY_TX, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     hexs(b, c->pc);
@@ -236,7 +240,7 @@ static void fm1_main(void)
     lcd_fill(0, 0, 240, 240, T_BG);
     draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);   /* (large type) */
     draw_text_box(0, 140, 240, TY_TX, "Starting up", T_MID, 1);
-    draw_text_box(0, 176, 240, TY_LB, MELODEE_VERSION, T_MID, 1);   /* (#86: the version at power-on) */
+    draw_text_box(0, 176, 240, TY_LB, BOOT_FOOT, T_MID, 1);   /* (#86: the version at power-on) */
     lcd_sync();
     dsp_tables_init();                        /* the RAM lookup tables (FM6), before anything renders */
     persist_boot();
@@ -253,7 +257,7 @@ static void fm1_main(void)
         lcd_fill(0, 0, 240, 240, T_BG);
         draw_text_box(0, 70, 240, TY_HR, BOOT_NAME, T_THEME, 1);
         draw_text_box(0, 140, 240, TY_TX, BOOT_LINE, T_MID, 1);
-        draw_text_box(0, 176, 240, TY_LB, MELODEE_VERSION, T_MID, 1);
+        draw_text_box(0, 176, 240, TY_LB, BOOT_FOOT, T_MID, 1);
     }
     if (melodee_dbg.magic != DBG_MAGIC) {
         memset(&melodee_dbg, 0, sizeof melodee_dbg);

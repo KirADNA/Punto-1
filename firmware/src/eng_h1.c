@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * PUNTO-1: small synths with four knobs of their own (EDIT's page CARATTERE), after h1 (handy-1) by Jake Handy,
+ * PUNTO-1: small synths with four knobs of their own (EDIT's page CHARACTER), after h1 (handy-1) by Jake Handy,
  * github.com/jakehandy/h1: core/inst_lava.c, inst_ink.c, inst_urchin.c,
  * inst_pip.c, inst_haunt.c, dsp.h, mathx.h. h1's code is under the MIT license:
  *
@@ -441,7 +441,7 @@ static const param_desc_t *h1_desc(const track_t *t, uint32_t k)
 }
 static const engine_t ENG_H1 = {
     .name = "H1",
-    .page_title = {"CARATTERE", "-"},
+    .page_title = {"CHARACTER", "-"},
     .edit = {
         {"MODEL", F_ENUM, 0, H1_MODELS - 1, 0, N_H1_MODEL, 0},
         {"FOLD", F_INT, 0, 100, 35, 0, 0},
