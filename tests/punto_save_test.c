@@ -27,6 +27,7 @@ static void off_and_on(void)                     /* the power goes, and is back 
     memset(&proj_meta, 0, sizeof proj_meta); memset(proj_bank_slot, 0, sizeof proj_bank_slot);
     recording_reset(); memset(drum_patch, 0, sizeof drum_patch); memset(&pu, 0, sizeof pu); memcpy(&psnd, &clean, sizeof psnd);
     memset(punto_quarter, 0, sizeof punto_quarter);
+    memset(&psong, 0, sizeof psong); psong.n = 1; psong.next = PB_NONE; psong.b[0].punti = 1;
     memset(&punto, 0, sizeof punto); punto.klekiness = 50;
     for (uint32_t k = 0; k < NLOOP; k++) punto.loop[k].len = 8, punto.loop[k].div = 1, punto.loop[k].bars = 1;
     song.ntrk = NPART; proj_cur = PROJ_NO_SLOT; proj_name[0] = 0;
@@ -103,9 +104,38 @@ int main(void)
     for (int i = 0; i < 40; i++) { song.g[G_BPM] = (int16_t)(100 + i); whole &= !punto_save(); }
     off_and_on(); whole &= punto_load() && same(139);
     bad += scheck("forty saves: always the same slot, the last one", whole && punto_save_slot() == 1);
-    { uint32_t i = PV_N - 4u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    /* a song: A as it was, B its copy, C of its own, saved while it is on C, and again from B */
+    (void)punto_song_add(1, 7); (void)punto_song_add(0, 99); psong.on = 1; psong.b[1].off = 1; psong.b[0].punti = 3;
+    (void)punto_song_open(2); punto_scale_set(1, 7); punto.loop[1].len = 9; punto.loop[1].bars = 2; punto.loop[1].div = 0; punto_wipe(1); punto.loop[1].state = PT_PLAY; punto.lead = 1; punto_lcm(); punto.storto = 2;
+    whole = !punto_save(); off_and_on(); whole &= punto_load() && psong.n == 3 && psong.cur == 2 && psong.on && psong.b[0].punti == 3 && psong.b[1].punti == 7 && psong.b[2].punti == 99 && !psong.b[0].off && psong.b[1].off && !psong.b[2].off;
+    whole &= punto.loop[0].state == PT_EMPTY && punto.loop[1].state == PT_PLAY && punto_scale(1) == 7 && punto.lcm == 72 && punto.storto == 2 && punto.lead == 1 && punto_song_lcm(0) == 280 && punto_song_lcm(1) == 280;
+    bad += scheck("a song of three blocks: back on the one it was left on", whole);
+    (void)punto_song_open(1); whole = punto.lcm == 280 && punto_scale(0) == 6 && punto_scale(2) == 9 && punto.storto == 1 && punto.lead == 2 && recording_head[NPAT + 1] == RECORD_MAX && recording_head[1] < RECORD_MAX;
+    whole &= !punto_save(); off_and_on(); whole &= punto_load() && psong.cur == 1 && punto_song_open(0) && punto.lcm == 280 && punto.loop[0].bars == 4;
+    uint32_t each = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) each += recorded_owner(&recording[i]) % NPAT < 2u ? 1u : 100u;
+    whole &= each == 6; seq_start(); run_until(4); whole &= song.playing != 0; seq_stop(); hush();
+    bad += scheck(".. each with its notes, scales, lengths and Storto", whole);
+    { uint32_t i = PV_N - 4u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
+    off_and_on(); whole = punto_load() && psong.n == 1 && psong.cur == 0 && !trk[0].pattern && punto.loop[0].state == PT_PLAY && same(139);
+    bad += scheck("saved again by a version without the song: the block it had, and only that", whole);
+    { uint32_t i = PV_N - 8u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
     bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);
+    /* as full as it gets: eight blocks, a note on every step until there is no room; it can still be saved, all of it */
+    punto_song_reset(); for (uint32_t k = 0; k < NLOOP; k++) { punto.loop[k].len = 64; punto.loop[k].div = 2; punto.loop[k].bars = 1; punto_wipe(k); punto.loop[k].state = PT_PLAY; }
+    punto_lcm(); uint32_t kept = 0, refused = 0;
+    for (uint32_t b = 0; b < NBLOCK; b++) {
+        if (b) { (void)punto_song_add(0, 1); (void)punto_song_open(b); for (uint32_t k = 0; k < NLOOP; k++) { punto.loop[k].len = 64; punto.loop[k].div = 2; punto.loop[k].bars = 1; punto_wipe(k); punto.loop[k].state = PT_PLAY; } punto_lcm(); }
+        for (uint32_t k = 0; k < NLOOP; k++) for (uint32_t s = 0; s < 64; s++) {
+            uint32_t n0 = 0, n1 = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) n0 += recording[i].vel != 0;
+            trk[k].seq_idx = (uint16_t)s; trk[k].seq_pos = 0; trk[k].step[s].time = ST_NOTE; if (!recording_note(&trk[k], 40 + s % 40, 100, s)) trk[k].step[s].time = ST_REST; recording_release(&trk[k], 40 + s % 40);
+            for (uint32_t i = 0; i < RECORD_MAX; i++) n1 += recording[i].vel != 0;
+            kept += n1 > n0; refused += n1 <= n0;
+        }
+    }
+    printf("punto save: full: %u notes kept, %u refused; steps %u B of %u\n", kept, refused, pattern_file_cost(), pattern_room());
+    whole = !punto_save(); off_and_on(); whole &= punto_load() && psong.n == NBLOCK; uint32_t after = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) after += recording[i].vel != 0;
+    bad += scheck("full, it is saved, and all of it comes back", whole && kept == RECORD_MAX && after == kept);
     { uint32_t i = 0; punto_save_put(&i, PV_VERSION + 1u); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); int newer = !punto_load(); for (uint32_t i = 0; i < RECORD_MAX; i++) newer &= !recording[i].vel || recorded_owner(&recording[i]) / NPAT >= NLOOP;
     bad += scheck("a save of another version: not loaded, and no notes left without a loop", newer);

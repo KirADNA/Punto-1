@@ -431,6 +431,7 @@ if core && [ $TABLES = 1 ]; then
     t "PUNTO-1: buttons, knobs and the provisional screen" punto_ui_test -O1 $FW
     t "PUNTO-1: SAVE and power-on, on flash, also cut short" punto_save_test -O2 $FW
     t "PUNTO-1: a careless player: whatever is pressed, turned or sent, in time, nothing hanging, the screen right" punto_fuzz_test -O1 $FW
+    t "PUNTO-1: what it costs when another block of the song begins, or is copied" punto_cost_test -O2 $FW
     t "PUNTO-1: filter, attack, release, fuzz, delay, reverb, chorus on every engine; memory" punto_sound_test -O2 $FW
     t "SWING: track + global at most 100, sequencer step lengths, the SWG display" swing_test -O2 $FW
     t "GLO double-tap lock, SCL tap navigation, SCREEN OFF, LFO 2 SYNC / TRIG / POL" layer_screen_test \

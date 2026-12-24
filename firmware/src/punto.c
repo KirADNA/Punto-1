@@ -161,10 +161,10 @@ static uint32_t punto_soon(uint32_t k)           /* sixteenths from now to where
     if (punto.lcm && to > punto.lcm) to = punto.lcm;
     return from + to - at;
 }
-static void punto_align(track_t *t)              /* the playhead where the loops' common clock says */
+static void punto_align(track_t *t)              /* the playhead where the loops' common clock says; stopped too: a master's Continue goes on from there */
 {
     uint32_t unit = punto_unit(t), pos = punto.at % punto_ticks(t) * PT_TICK + punto.frac;
-    if (!song.playing || t->seq_pos >= 0x7FFFFFFFu || pos == punto_pos(t)) return;
+    if (t->seq_pos >= 0x7FFFFFFFu || pos == punto_pos(t)) return;
     t->seq_idx = (uint16_t)(pos / unit);
     t->seq_pos = pos % unit;
     recording_schedule[trk_index(t)].period = 0;
@@ -173,6 +173,10 @@ static void punto_align(track_t *t)              /* the playhead where the loops
         if (punto_note_pos(t, i) <= pos) recording_flags[i] |= 4u;
     }
 }
+
+#if MELODEE_PUNTO
+#include "punto_song.c"
+#endif
 
 /* --------------------------------------------------------------- a take --- */
 /* A player who goes round while the take closes strikes the loop's "one" again, a hair early: that note, within 1/32 of
@@ -338,6 +342,7 @@ static void punto_block(void)
             punto_align(t);
         }
     }
+    if (!song.playing) psong.next = PB_NONE;
     punto.met = 0;
     punto_cut();
     punto_hand();

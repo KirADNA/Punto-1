@@ -436,6 +436,9 @@ static int motion_replace_track(track_t *t, const motion_store_t *in)
 static int pattern_request(track_t *t, uint32_t bank)
 {
     if (bank >= trk_npat(trk_index(t))) return 1;      /* (a MIDI-only track: 8) */
+#if MELODEE_PUNTO
+    if (trk_index(t) < NPART) return 1;                /* (they are the song's blocks: punto_song.c) */
+#endif
     uint32_t f = motion_guard();
     if (chain.running || chain.armed) { motion_unguard(f); return 1; }
     if (song.playing) t->pattern_next = bank == t->pattern ? 0xff : (uint8_t)bank;

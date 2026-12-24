@@ -41,6 +41,21 @@ static struct {
     volatile uint32_t sel_mask;          /* .. and SEL: what the selected loop plays is a quarter tone higher */
     uint32_t frac;                       /* .. and clock units into this one */
 } punto = {.klekiness = 50, .lights = 1, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
+/* the song's blocks (punto_song.c) */
+#define NBLOCK 8u
+#define PB_NONE 0xFFu
+#define PB_BLANK 14u                     /* a pattern of the loops' tracks no block ever uses */
+typedef struct {
+    ploop_t loop[NLOOP];
+    uint8_t scale[NLOOP], lead, storto;
+    volatile uint8_t punti, off;         /* how many Punti it lasts in SONG; SONG passes over it */
+} pblock_t;
+static struct {
+    pblock_t b[NBLOCK];
+    volatile uint8_t n, cur;             /* blocks there are; the one in punto now */
+    volatile uint8_t next, on;           /* launched by hand, for the next Punto (PB_NONE); SONG: from block to block */
+    volatile uint8_t round;              /* whole rounds, from Punto to Punto, this one has had */
+} psong = {.n = 1, .next = PB_NONE, .b = {[0] = {.punti = 1}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
 static uint32_t punto_busy(void)
 {

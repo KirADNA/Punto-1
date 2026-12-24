@@ -170,15 +170,18 @@ static void punto_hand(void)                     /* once a block: who has begun 
         }
     }
 }
+static uint32_t punto_others_mask(void)          /* bit a track: what the Taglio silences, all that plays but the first loop */
+{
+    uint32_t f = punto_first(), all = punto.klek ? 1u << KLEK : 0u, k;
+    for (k = 0; k < NLOOP; k++) if (punto.loop[k].state >= PT_REC && k != f) all |= 1u << k;
+    return all;
+}
 static void punto_cut(void)                      /* once a block */
 {
-    uint32_t f = punto_first(), all = 0, k, any = 0;
-    for (k = 0; k < NLOOP; k++) {
-        if (punto.loop[k].state >= PT_REC && k != f) all |= 1u << k;
-        any |= punto.loop[k].state >= PT_PLAY;
-    }
+    uint32_t all, k, any = 0;
+    for (k = 0; k < NLOOP; k++) any |= punto.loop[k].state >= PT_PLAY;
     punto.klek = any && trk[KLEK].p[P_LEVEL] > 0;
-    if (punto.klek) all |= 1u << KLEK;
+    all = punto_others_mask();
     punto.cut &= (uint8_t)all;
     if (!song.playing) {
         punto.cut = 0;

@@ -278,9 +278,9 @@ int main(int argc, char **argv)
     song.sel = 0;
     bad += pcheck("SEL held, then a key: it sounds, a quarter tone higher", keyed);
     bad += pcheck("SEL held: the selected loop's quarter tone", sel);
-    p_tap(B_SAVE); int none_yet = punto_save_slot() == PROJ_SLOTS && pu.say; p_run(1600); p_frame(); none_yet &= !pu.say;
+    p_tap(B_SAVE); int none_yet = punto_save_slot() == PROJ_SLOTS && pu.page == PU_SONG; p_tap(B_HOME); p_run(1600); p_frame(); none_yet &= !pu.say;
     p_press(B_SAVE); p_run(500); p_frame(); shot("ib_salvo"); p_run(500); p_frame(); shot("ic_salvato");
-    bad += pcheck("SAVE: a tap does not, held 1 s it saves", none_yet && punto_save_slot() < PROJ_SLOTS && !strcmp(pu.say, "SAVED"));
+    bad += pcheck("SAVE: a tap is the SONG page, held 1 s it saves", none_yet && punto_save_slot() < PROJ_SLOTS && !strcmp(pu.say, "SAVED"));
     p_run(1600); p_frame(); int once = !pu.say; let_go();
     punto.klekiness = 12; int again = punto_load();
     bad += pcheck(".. once; and it comes back", once && again && punto.klekiness == 50);
@@ -333,10 +333,10 @@ int main(int argc, char **argv)
         }
         punto.lcm = m;
         bad += pcheck(".. 12 to 24 of them over the whole line, however far the Punto, each a sixteenth, an eighth or quarters", fill);
-        int icons = at_px(46, 17) == PU_BG && at_px(102, 14) == PU_BG;
-        p_tap(B_ENV); p_frame(); icons &= at_px(46, 17) > 0xF000u;
-        p_press(B_SCL); p_run(60); p_frame(); icons &= punto_sel(song.sel) && at_px(102, 14) > 0xF000u; let_go(); p_run(60); p_frame(); icons &= at_px(102, 14) == PU_BG;
-        p_tap(B_FX); p_frame(); p_tap(B_FX); p_tap(B_HOME); p_run(60); p_frame(); icons &= at_px(46, 17) > 0xF000u;
+        int icons = at_px(60, 17) == PU_BG && at_px(43, 14) == PU_BG;
+        p_tap(B_ENV); p_frame(); icons &= at_px(60, 17) > 0xF000u;
+        p_press(B_SCL); p_run(60); p_frame(); icons &= punto_sel(song.sel) && at_px(43, 14) > 0xF000u; let_go(); p_run(60); p_frame(); icons &= at_px(43, 14) == PU_BG;
+        p_tap(B_FX); p_frame(); p_tap(B_FX); p_tap(B_HOME); p_run(60); p_frame(); icons &= at_px(60, 17) > 0xF000u;
         p_tap(B_ENV); p_run(1600); p_frame();
         bad += pcheck("the icons: on with what they stand for, back after FX", icons);
         uint32_t before = time_line(); int still = 1;
@@ -348,7 +348,7 @@ int main(int argc, char **argv)
         int fits = 1;
         for (uint32_t t = 0; t < NPART; t++) for (uint32_t q = 0; q < punto_sounds(t); q++) fits &= text_w(TY_LB, PUNTO_SOUND[t][q].name) <= PU_SAY_W;
         for (uint32_t q = 0; q < 12u; q++) { char w[24]; str_cpy(w, PU_FULL[q / 4u][q & 3u], 20); str_cpy(w + str_len(w), " 100", 5); fits &= text_w(TY_LB, w) <= PU_SAY_W; }
-        static const char *const SAY[] = {"NEEDS A LOOP", "TOO SHORT", "MAX 64 BEATS", "BARS LOCKED", "SCALE LOCKED", "LOOP 1/32", "HOLD SAVE", "STOP TO SAVE", "MEMORY FULL", "CLEAR ALL: 5", "MANTRA OFF", "+1/4 TONE", "KLEKINESS 100"};
+        static const char *const SAY[] = {"NEEDS A LOOP", "TOO SHORT", "MAX 64 BEATS", "BARS LOCKED", "SCALE LOCKED", "LOOP 1/32", "EMPTY BLOCK", "LAST ACTIVE", "SAVE: ADD", "H 99/99", "RECORDING", "HOLD SAVE", "STOP TO SAVE", "MEMORY FULL", "CLEAR ALL: 5", "MANTRA OFF", "+1/4 TONE", "KLEKINESS 100"};
         for (uint32_t q = 0; q < NELEM(SAY); q++) fits &= text_w(TY_LB, SAY[q]) <= PU_SAY_W;
         bad += pcheck(".. and there is room for each", fits);
         p_run(9000);
@@ -360,7 +360,7 @@ int main(int argc, char **argv)
         }
         bad += pcheck("the count's dots go out one by one, and then all are gone", count);
         p_tap(B_SEQ); p_run(60); p_frame(); uint32_t sel2 = song.sel, tops[3]; int often = 1; song.sel = 2;
-        for (uint32_t q = 0; q < 3u; q++) { p_turn(EN_K2, q ? 1 : 0); p_run(10); p_frame(); tops[q] = pu.top; often &= !!punto_ui_every(2); if (!q) shot("o4_seq"); }
+        for (uint32_t q = 0; q < 3u; q++) { p_turn(EN_K2, q ? 1 : 0); p_run(10); p_frame(); tops[q] = pu.top_text; often &= !!punto_ui_every(2); if (!q) shot("o4_seq"); }
         often &= tops[0] != tops[1] && tops[1] != tops[2]; p_turn(EN_K2, -2); song.sel = (uint8_t)sel2; p_tap(B_HOME); p_run(60); p_frame();
         for (uint32_t y = 0; y < 32u; y++) for (uint32_t x = 116; x < 240u; x++) often &= at_px(x, y) == PU_BG;
         bad += pcheck("SEQ: how often the Punto comes, at the top right, with each turn; not in HOME", often);
@@ -487,9 +487,55 @@ int main(int argc, char **argv)
     bad += pcheck("SEQ, KNOB 1: the selected loop's scale, locked once it is recorded, never Klek's", sc);
     for (uint32_t q = 0; q < PUNTO_SCALES; q++) fit &= text_w(TY_LB, PUNTO_SCALE[q].name) <= 56 && text_w(TY_LB, PUNTO_SCALE[q].full) <= PU_SAY_W;
     bad += pcheck(".. their names fit", fit);
-    static const struct { uint8_t page, dots, at; } DOT[] = {{PU_HOME, 0, 0}, {PU_SEQ, 0, 0}, {PU_GLO, 3, 0}, {PU_LOOK, 3, 1}, {PU_PLAY, 0, 0}, {PU_EDIT, 2, 0}, {PU_EDIT2, 2, 1}}; int dots = 1;
+    static const struct { uint8_t page, dots, at; } DOT[] = {{PU_HOME, 0, 0}, {PU_SEQ, 0, 0}, {PU_GLO, 3, 0}, {PU_LOOK, 3, 1}, {PU_PLAY, 0, 0}, {PU_SONG, 0, 0}, {PU_EDIT, 2, 0}, {PU_EDIT2, 2, 1}}; int dots = 1;
     punto_ui_sound(0, 0); for (uint32_t q = 0; q < NELEM(DOT); q++) { pu.page = DOT[q].page; p_frame(); for (uint32_t d = 0; d < DOT[q].dots; d++) dots &= at_px(234 - 9 * (DOT[q].dots - 1 - d), 194) == (d == DOT[q].at ? PU_ACC : PU_OFF); if (!DOT[q].dots) dots &= at_px(234, 194) == PU_LOW; dots &= at_px(3, 194) == PU_BG; }
     punto_ui_sound(0, 4); pu.page = PU_CHAR; p_frame(); dots &= at_px(216, 194) == PU_ACC && at_px(225, 194) == PU_OFF; pu.page = PU_EDIT; p_frame(); dots &= at_px(216, 194) == PU_OFF && at_px(225, 194) == PU_ACC; pu.page = PU_HOME;
     bad += pcheck("a page's name, and which of its button's it is", dots);
+    /* the song, by its buttons */
+    #define SAID(t) (pu.say && !strcmp(pu.say, t))
+    punto.req = PTQ_CLEAR_ALL; p_run(100); song.playing = 0; song.sel = 0; punto_song_reset(); p_run(1600); p_frame();
+    punto.loop[0].len = 4; punto.loop[0].div = punto.loop[0].bars = 1; punto_scale_set(0, 2); song.g[G_BPM] = 120; p_tap(B_REC); p_run(5000); p_frame();
+    int so = punto.loop[0].state == PT_PLAY && punto.lcm == 8; p_tap(B_SAVE); p_frame(); so &= pu.page == PU_SONG && pu.frame == 0; p_run(1600); p_frame(); shot("z0_song");
+    p_turn(EN_K1, 5); so &= pu.frame == 1 && psong.n == 1 && psong.cur == 0; p_turn(EN_K2, 1); so &= pu.new_punti == 2 && psong.b[0].punti == 1; p_run(1600); p_frame(); shot("z1_song_nuovo");
+    p_tap(B_SAVE); so &= SAID("NEW: B") && psong.n == 2 && psong.cur == 0 && psong.b[1].punti == 2 && song.playing && pu.frame == 1; shot("z2_song_b");
+    p_turn(EN_K1, 1); p_turn(EN_K3, -1); so &= pu.new_empty == 1; p_tap(B_SAVE); so &= psong.n == 3 && !punto_song_lcm(2) && punto_song_lcm(1) == 8;
+    bad += pcheck("SAVE: the SONG page; KNOB 1 to the last, SAVE again: a copy, or an empty one", so);
+    so = pu.frame == 2; p_tap(B_SAVE); so &= SAID("EMPTY BLOCK") && psong.next == PB_NONE; p_turn(EN_K1, -1); p_run(1200); so &= psong.cur == 0 && pu.frame == 1; shot("z3_song_guarda");
+    while (punto.at > 1) p_run(1); p_tap(B_SAVE); so &= SAID("NEXT: B") && psong.next == 1 && psong.cur == 0; shot("z4_song_lancio");
+    p_tap(B_SAVE); so &= SAID("STAY: A") && psong.next == PB_NONE; while (punto.at > 1) p_run(1); p_tap(B_SAVE); p_run(1100); p_frame(); so &= psong.cur == 1 && song.playing;
+    bad += pcheck("playing: KNOB 1 only looks, SAVE launches it for the next Punto, or takes it back", so);
+    so = !psong.on; p_press(B_PLAY); p_run(300); p_frame(); so &= !psong.on && song.playing; p_run(400); p_frame(); so &= psong.on && SAID("SONG ON") && song.playing; p_run(2000); p_frame(); so &= psong.on; let_go(); so &= song.playing; p_run(200); p_frame(); so &= song.playing != 0;
+    uint32_t heard = 0; for (uint32_t q = 0; q < 700; q++) { p_run(10); p_frame(); heard |= 1u << psong.cur; so &= song.playing != 0; } so &= heard == 3; shot("z5_song_va");
+    p_press(B_PLAY); p_run(700); p_frame(); let_go(); so &= !psong.on && song.playing;
+    p_press(B_PLAY); p_run(50); p_frame(); so &= song.playing != 0; let_go(); p_run(20); p_frame(); so &= !song.playing; p_press(B_PLAY); p_run(20); so &= song.playing != 0; let_go(); p_run(50); so &= song.playing && !psong.on;
+    bad += pcheck("PLAY held: SONG on and off, the music goes on; a tap stops as it is let go, starts at once", so);
+    p_turn(EN_K1, -5); so = pu.frame == 0; p_turn(EN_K4, -1); so &= psong.b[0].off; p_turn(EN_K1, 1); p_turn(EN_K4, -1); so &= psong.b[1].off; p_turn(EN_K1, 1); p_turn(EN_K4, -1); so &= SAID("LAST ACTIVE") && !psong.b[2].off; p_turn(EN_K1, -1); p_turn(EN_K4, 1); so &= !psong.b[1].off; shot("z6_song_off");
+    p_turn(EN_K2, 60); so &= psong.b[1].punti > 40; p_turn(EN_K2, -90); so &= psong.b[1].punti == 1;
+    bad += pcheck("KNOB 2 its Punti, KNOB 4 on and off, one always on", so);
+    p_tap(B_PLAY); p_run(1600); p_frame(); so = !song.playing && pu.frame == psong.cur; p_turn(EN_K1, 5); so &= psong.cur == 1 && pu.frame == 3; p_turn(EN_K1, -1); so &= psong.cur == 2 && pu.frame == 2 && punto.loop[0].state == PT_EMPTY && punto_scale(0) == 1; p_turn(EN_K1, -2); so &= psong.cur == 0 && punto_scale(0) == 2 && punto.lcm == 8;
+    bad += pcheck("stopped: KNOB 1 opens them at once", so);
+    /* the buttons together: none does another's work */
+    psong.b[0].off = 0;
+    p_turn(EN_K1, 5); so = pu.frame == 3 && psong.n == 3; p_press(B_SAVE); p_run(1100); p_frame(); so &= SAID("SAVED") && psong.n == 3; let_go(); so &= psong.n == 3 && pu.page == PU_SONG; p_run(1600); p_frame();
+    bad += pcheck("SAVE held on the SONG page's +: it saves, and adds no block", so);
+    p_turn(EN_K1, -1); so = pu.frame == 2 && psong.cur == 2 && !punto.lcm; p_press(B_PLAY); p_run(700); p_frame(); so &= psong.on && !song.playing; let_go(); so &= !song.playing;
+    p_press(B_PLAY); p_run(60); p_frame(); so &= song.playing && psong.cur == 0 && pu.frame == 0; let_go(); so &= song.playing != 0;
+    bad += pcheck("SONG on and an empty block there: PLAY begins from one that has something", so);
+    p_tap(B_FX); so = pu.fx_lock && punto_ui_page() == PU_FX; p_tap(B_SAVE); so &= !pu.fx_lock && punto_ui_page() == PU_SONG && psong.next == PB_NONE; p_run(100);
+    p_press(B_FX); p_run(400); p_frame(); int t0 = psnd.m[PM_TIME]; p_turn(EN_K2, 3); so &= psong.b[0].punti == 1; let_go(); so &= punto_ui_page() == PU_SONG; psnd.m[PM_TIME] = (uint8_t)t0;
+    bad += pcheck("FX locked, then SAVE: the SONG page and the notes; FX held on it: its knobs are the effects'", so);
+    p_press(B_GLO); p_run(PU_BATT_MS + 100); p_frame(); so = pu.page == PU_SONG && pu.say; let_go(); so &= pu.page == PU_SONG && psong.on; p_run(1600); p_frame();
+    p_turn(EN_SELECT, 1); so &= song.sel == 1 && pu.page == PU_SONG; p_turn(EN_SELECT, -1); so &= song.sel == 0;
+    bad += pcheck("on the SONG page GLO held is the battery and comes back, SELECT chooses the loop", so);
+    psong.on = 0; p_tap(B_PLAY); p_run(50); p_frame(); p_turn(EN_K1, -9); p_tap(B_PLAY); p_run(1000); p_frame(); p_tap(B_REC); p_run(100); so = psong.cur == 0 && punto.loop[0].state == PT_DUB; p_turn(EN_K1, 1); so &= pu.frame == 1; p_tap(B_SAVE); so &= psong.next == 1; p_turn(EN_K1, 2); p_tap(B_SAVE); so &= SAID("RECORDING") && psong.n == 3; p_run(2500); so &= psong.cur == 0 && punto.loop[0].state == PT_DUB;
+    p_tap(B_REC); p_run(1100); p_frame(); so &= psong.cur == 1 && psong.next == PB_NONE; p_tap(B_PLAY); p_run(50); p_frame(); p_turn(EN_K1, -9); so &= !song.playing && psong.cur == 0;
+    bad += pcheck("while adding notes: one launched waits for REC, a new one is refused", so);
+    p_tap(B_HOME); song.sel = 1; p_run(1500); p_tap(B_REC); p_run(100); p_frame(); int cnt = punto.loop[1].state == PT_COUNT || punto.loop[1].state == PT_DUB || punto.loop[1].state == PT_REC; p_tap(B_PLAY); p_run(100); p_frame(); so = cnt && punto_busy() == NLOOP; if (song.playing) p_tap(B_PLAY); p_run(60); p_frame(); so &= !song.playing; song.sel = 0;
+    bad += pcheck("PLAY during a take's count or a take: that ends, as before", so);
+    /* the top line: SONG's note, the letter, then SEL ENV LFO ARP; all on, nothing touches */
+    p_tap(B_HOME); punto.mantra = 1; punto.storto = 1; psong.on = 1; psong.cur = 0; p_press(B_SCL); fm1_in.buttons |= 1u << panel.btn[B_ARP]; pu.say = 0; pu.kk = 1; pu.kk_ms = fm1_ms; punto.klekiness = 100; p_frame(); shot("z7_icone");
+    int gaps = 0, run = 0, clean = 1; for (uint32_t x = 0; x < 240; x++) { int k = 0; for (uint32_t y = 2; y < 25; y++) k |= at_px(x, y) != PU_BG; if (x < 118) { if (k) { gaps += run >= 2; run = 0; } else run++; } if (x == 116 || x == 117) clean &= !k; if (shots) putchar(k ? '#' : '.'); } if (shots) puts("");
+    punto.mantra = punto.storto = psong.on = 0; let_go(); pu.kk = 0; p_run(300);
+    bad += pcheck("the icons keep apart, all on, from each other and from the longest notice", gaps >= 5 && clean);
     return bad != 0;
 }

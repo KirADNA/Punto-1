@@ -3,12 +3,46 @@
  *
  * It is a Melodee project named PUNTO-1, in the first slot that was free: the other projects are not touched, and a save
  * that is cut short leaves the one before. What Melodee's record has no place for goes where it keeps something PUNTO-1
- * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
+ * never uses (PV_BANK too), the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
 #define PV_NAME "PUNTO-1"
 #define PV_VERSION 7u
 #define PV_SCALES 85u                            /* after the rest, since v0.3: the loops' scales follow (Melodee's record has one for all) */
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u)
+#define PV_SONG 86u                              /* .. and since v0.4: how many blocks, which one is here, SONG; the blocks are in */
+#define PV_BANK 15u                              /* .. this pattern of Klek's track, that nobody plays: four values a step */
+static pattern_t pv_song __attribute__((section(".pool")));
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u + 4u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
+/* the blocks to pv_song, or from it: a value after the other, 0..127 */
+static void punto_save_one(uint32_t *i, int put, volatile uint8_t *v, uint32_t least, uint32_t max)
+{
+    step_t *s = &pv_song.step[*i / 4u];
+    if (put) { s->time = ST_NOTE; s->n = 4; s->vel = 100; s->note[*i % 4u] = *v; }
+    else *v = (uint8_t)clamp(s->note[*i % 4u], (int32_t)least, (int32_t)max);
+    ++*i;
+}
+static void punto_save_blocks(int put, uint32_t n)
+{
+    for (uint32_t b = 0, i = 0; b < n; b++) {
+        pblock_t *q = &psong.b[b];
+        for (uint32_t k = 0; k < NLOOP; k++) {
+            ploop_t *l = &q->loop[k];
+            punto_save_one(&i, put, &l->state, 0, PT_PLAY);
+            punto_save_one(&i, put, &l->len, 1, NSTEP);
+            punto_save_one(&i, put, &l->div, 0, 2);
+            punto_save_one(&i, put, &l->bars, 1, 8);
+            punto_save_one(&i, put, &q->scale[k], 0, PUNTO_SCALES - 1u);
+            if (put) continue;
+            if (l->state != PT_PLAY) l->state = PT_EMPTY;
+            if ((uint32_t)l->len * l->bars > NSTEP) l->bars = 1;
+            l->beats = l->len;
+        }
+        punto_save_one(&i, put, &q->lead, 0, NLOOP);
+        punto_save_one(&i, put, &q->storto, 0, 127);
+        punto_save_one(&i, put, &q->punti, 1, 99);
+        punto_save_one(&i, put, &q->off, 0, 1);
+    }
+}
+_Static_assert(NBLOCK * (NLOOP * 5u + 4u) <= NSTEP * 4u, "the blocks fit in a pattern");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
 {
     uint32_t i, k;
@@ -65,6 +99,14 @@ static uint32_t punto_save(void)
     punto_save_put(&i, punto.lead);
     punto_save_put(&i, PV_SCALES);
     for (k = 0; k < NLOOP; k++) punto_save_put(&i, punto_scale(k));
+    punto_save_put(&i, PV_SONG);
+    punto_save_put(&i, psong.n);
+    punto_save_put(&i, psong.cur);
+    punto_save_put(&i, psong.on);
+    punto_song_keep();
+    pattern_read(KLEK, PB_BLANK, &pv_song);      /* (blank) */
+    punto_save_blocks(1, psong.n);
+    if (!pattern_write(KLEK, PV_BANK, &pv_song)) return 3;
     return project_save_as(slot, PV_NAME) ? 2u : 0u;
 }
 /* power-on, or a test: the saved music, stopped */
@@ -79,6 +121,7 @@ static int punto_load(void)
         fm1_irq_off();
         for (k = 0; k < NLOOP; k++) punto_wipe(k);
         fm1_irq_on();
+        punto_song_reset();
         return 0;
     }
     fm1_irq_off();
@@ -122,9 +165,21 @@ static int punto_load(void)
     if (punto_save_get(&i, 127) == PV_SCALES)    /* (else as it was: semitones, and what is empty begins anew) */
         for (k = 0; k < NLOOP; k++) punto_scale_set(k, punto_save_get(&i, PUNTO_SCALES - 1u));
     else for (k = 0; k < NLOOP; k++) trk[k].p[P_QUANT] = Q_OFF;
+    j = 0;
+    if (punto_save_get(&i, 127) == PV_SONG) {
+        uint32_t n = punto_save_get(&i, 127), cur = punto_save_get(&i, 127);
+        if (n && n <= NBLOCK && cur < n && trk[0].pattern == cur && trk[1].pattern == cur && trk[2].pattern == cur) {
+            pattern_read(KLEK, PV_BANK, &pv_song);
+            punto_save_blocks(0, n);
+            psong.n = (uint8_t)n; psong.cur = (uint8_t)cur; psong.next = PB_NONE; psong.round = 0;
+            psong.on = (uint8_t)punto_save_get(&i, 1);
+            j = 1;
+        }
+    }
     punto.at = punto.frac = 0;
     punto.cut = punto.hand = 0;
     punto_lcm();
     fm1_irq_on();
+    if (!j) punto_song_reset();                  /* (a save from before the song, or by an older version: one block) */
     return 1;
 }

@@ -7,7 +7,7 @@
 #include "../firmware/src/punto_ui.c"
 #include <math.h>
 
-static uint32_t rs, seed, bad_n, step_n, redraws, takes, full;
+static uint32_t blocks, rs, seed, bad_n, step_n, redraws, takes, full;
 static uint32_t rnd(uint32_t n) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs >> 3) % n; }
 static char what[48];
 static uint32_t master, bpm_ms;                    /* somebody else's clock: 0 not here, 1 silent, 2 running; ms from pulse to pulse, 1/16 */
@@ -41,6 +41,9 @@ static void always(void)                         /* true between any two blocks 
     static uint8_t rec[NLOOP];
     for (k = 0; k < NLOOP; k++) { takes += rec[k] == PT_REC && punto.loop[k].state == PT_PLAY; rec[k] = punto.loop[k].state; }
     full += punto.loop[0].state >= PT_PLAY && punto.loop[1].state >= PT_PLAY && punto.loop[2].state >= PT_PLAY;
+    for (k = 0; k < NLOOP; k++) if (trk[k].pattern != psong.cur) fail("a loop from another block");
+    if (trk[KLEK].pattern || !psong.n || psong.n > NBLOCK || psong.cur >= psong.n || (psong.next != PB_NONE && psong.next >= psong.n)) fail("no such block");
+    static uint8_t at; blocks += at != psong.cur && song.playing; at = psong.cur;
     if (busy > 1u) fail("two takes at once");
     if (m != punto.lcm) fail("the Punto's distance is wrong");
     if (m && punto.at >= m) fail("past the Punto");
@@ -86,6 +89,7 @@ static void gesture(void)
     static const uint8_t B[] = {B_REC, B_REC, B_REC, B_PLAY, B_HOME, B_SEQ, B_GLO, B_EDIT, B_FX, B_ARP, B_SCL, B_ENV, B_LFO, B_OCTDN, B_OCTUP, B_SAVE};
     static const char *const BN[] = {"REC", "REC", "REC", "PLAY", "HOME", "SEQ", "GLO", "EDIT", "FX", "ARP", "SEL", "ENV", "LFO", "OCT-", "OCT+", "SAVE"};
     uint32_t r = rnd(100), k;
+    if (!rnd(12)) { pu.page = PU_SONG; pu.fx_lock = 0; host_pressed |= 1u << panel.btn[B_SAVE]; snprintf(what, sizeof what, "SAVE on the SONG page"); if (rnd(2)) host_enc[panel.enc[EN_K1]] = (int32_t)rnd(5) - 2; return; }
     if (r < 34u) {
         k = rnd(NELEM(B));
         if ((fm1_in.buttons >> panel.btn[B[k]]) & 1u) { fm1_in.buttons &= ~(1u << panel.btn[B[k]]); snprintf(what, sizeof what, "%s up", BN[k]); }
@@ -117,11 +121,44 @@ static void gesture(void)
         if (strncmp(what, "the master", 10)) snprintf(what, sizeof what, k == 0 ? "a MIDI controller" : k == 1 ? "a bend" : "all let go");
     }
 }
+/* a song already there: blocks of up to three loops, any lengths and scales, their notes anywhere in them */
+static void prepared(void)
+{
+    uint32_t b, k, i, many = 1u + rnd(5);
+    for (b = 0; b < many; b++) {
+        if (b && (punto_song_add((int)rnd(2), 1u + rnd(3)) || !punto_song_open(psong.n - 1u))) return;
+        for (k = 0; k < NLOOP; k++) {
+            ploop_t *l = &punto.loop[k];
+            track_t *t = &trk[k];
+            if (!rnd(4)) continue;
+            l->len = (uint8_t)(1u + rnd(rnd(3) ? 9u : 40u)); l->div = (uint8_t)rnd(3); l->bars = 1;
+            punto_scale_set(k, rnd(PUNTO_SCALES));
+            punto_wipe(k);
+            for (i = rnd(9); i--;) {
+                uint32_t at = rnd(l->len), note = 40u + rnd(40);
+                punto_quarter[k][note] = (uint8_t)rnd(2);
+                t->seq_idx = (uint16_t)at; t->seq_pos = rnd(3) ? 0u : rnd(punto_unit(t));
+                t->step[at].time = ST_NOTE;
+                recording_note(t, note, 60u + rnd(60), at);
+                recording_release(t, note);
+            }
+            l->state = PT_PLAY;
+            t->seq_idx = 0; t->seq_pos = 0;
+            punto_lcm();
+        }
+        if (!rnd(3)) punto.storto = (uint8_t)rnd(3);
+    }
+    punto.at = punto.frac = 0;
+    psong.on = (uint8_t)rnd(2);
+    punto.mantra = (uint8_t)rnd(2);
+}
 static void episode(void)
 {
     uint32_t i, k, n = 60u + rnd(120);
     master = !rnd(4); bpm_ms = 200u + rnd(400);
     song.g[G_CLOCK] = (int16_t)master;
+    song.g[G_BPM] = (int16_t)(60 + rnd(180));
+    if (rnd(3) && !song.playing) { punto_song_reset(); for (k = 0; k < NLOOP; k++) punto_wipe(k); prepared(); }
     for (step_n = 0; step_n < n; step_n++) {
         gesture();
         run(rnd(5) ? 5u + rnd(120) : rnd(12) ? 200u + rnd(900) : 5200u);
@@ -129,6 +166,7 @@ static void episode(void)
     }
     snprintf(what, sizeof what, "the end");
     fm1_in.buttons = fm1_in.notes = 0;
+    psong.on = 0; psong.next = PB_NONE;
     for (k = 0; k < 16u; k++) midi(0xB0u | k, 64, 0);
     for (k = 0; k < 16u; k++) midi(0xB0u | k, 123, 0);
     run(50);
@@ -162,6 +200,7 @@ static void episode(void)
     punto.req = PTQ_CLEAR_ALL;
     run(60);
     for (k = 0; k < NLOOP; k++) if (punto.loop[k].state != PT_EMPTY || recording_head[recording_owner(&trk[k])] < RECORD_MAX) fail("not all cleared");
+    if (!rnd(3)) { punto_song_reset(); for (i = 0; i < RECORD_MAX; i++) if (recording[i].vel) { fail("a note of no block"); break; } }
 }
 int main(int argc, char **argv)
 {
@@ -172,6 +211,6 @@ int main(int argc, char **argv)
     pu.intro = 2;
     run(100);
     for (seed = first; seed < first + n; seed++) { rs = seed * 2654435761u | 1u; episode(); }
-    printf("punto fuzz: %u episodes from %u: %u takes, %u s with three loops, %u screens drawn twice   %s\n", n, first, takes, full / (FS / CTL), redraws, bad_n ? "FAIL" : "ok");
+    printf("punto fuzz: %u episodes from %u: %u takes, %u s with three loops, %u blocks begun, %u screens drawn twice   %s\n", n, first, takes, full / (FS / CTL), blocks, redraws, bad_n ? "FAIL" : "ok");
     return bad_n != 0;
 }

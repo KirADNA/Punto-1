@@ -120,8 +120,8 @@ def generate():
     tools = SRC / "tools"
     subprocess.run([sys.executable, str(tools / "gen_scales.py"), "--check"], check=True)
     cmds = [[tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "rubik"],
-            [tools / "gen_aa_font.py", GEN / "punto_font.h", "--kern-min", "0", "--huff", "",     # PUNTO-1's small capitals
-             "--face", f"SM={SRC / 'assets' / 'fonts' / 'Rubik[wght].ttf'}@600:12:32-95"],
+            [tools / "gen_aa_font.py", GEN / "punto_font.h", "--kern-min", "0", "--huff", "",     # PUNTO-1's small capitals, and an x
+             "--face", f"SM={SRC / 'assets' / 'fonts' / 'Rubik[wght].ttf'}@600:12:32-95+120"],
             [tools / "gen_icons.py", GEN / "ui_icons.h"],
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],

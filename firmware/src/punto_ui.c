@@ -5,12 +5,17 @@
  *   ALGORITHM  Klekiness, 0..100         PRESETS  the selected track's sound (punto_sounds.h)
  *   REC     an empty loop: record one pass; then add notes, on / off; held 1.5 s: clear the loop, 5 s: all of them.
  *           A red dot blinks while recording; on Klek: "NO REC"
- *   PLAY    start / stop, all the loops          OCT- OCT+  the keys' octave, both: back to 0
+ *   PLAY    start (on the press) / stop (on the release), all the loops; held 0.6 s: SONG on, off (punto_song.c), and
+ *           what plays goes on
+ *           OCT- OCT+  the keys' octave, both: back to 0
  *   ARP     held: the Taglio, only the first loop sounds; let go: the others come back one at a time
  *   SEL     held: what the selected loop plays, by hand or by itself, begins a quarter tone higher; never Klek
  *   ENV     Mantra on, off: on, the loops drift from what was recorded and are back at the Punto (punto_mantra.c)
  *   LFO     Storto: from his next bar Klek's groups move, one more turn at each tap, then as they were (klek_groups)
- *   SAVE    held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
+ *   SAVE    the song's blocks. KNOB 1 which one: stopped it opens at once, playing it is only looked at; KNOB 2 how many
+ *           Punti it lasts in SONG, KNOB 4 whether SONG plays it. After the last, a new one: KNOB 3 empty or a copy
+ *           SAVE again, playing: the block looked at begins at the next Punto, or not after all; on the new one: made
+ *           held 1 s, stopped: everything saved, for the next power-on (punto_save.c)
  *   HOME    KNOB 1..3 the loops' volumes, KNOB 4 Klek's; again, and nothing says so: KNOB 4 a toy (punto_draw.c)
  *   SEQ     KNOB 4 the bars, 1 2 4 8, while there is no other loop; then a padlock: the others' follow (punto_fit)
  *           KNOB 1 the loop's scale, while it is empty: every key is its next note (punto_scale)
@@ -25,7 +30,8 @@
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
  *           the next tap or another page. The knobs: the delay's time and repeats, the reverb's size (ROOM) and tone
  * EDIT's pages show the sound in place of the tracks (punto_draw.c).
- * The screen, from the top: what is on (Storto, Mantra, Taglio, the quarter tone) and, for a moment, what was just
+ * The screen, from the top: SONG and the block that plays, what is on (the quarter tone, Mantra, Storto, Taglio: in the
+ * order of their buttons) and, for a moment, what was just
  * done, turned or chosen; the selected track's time and what it does, the Punto coming, the four tracks, the four knobs */
 /* not inlined into the main loop: its frame lies under the longest calls there are (tools/stack_budget.py) */
 #define PU_APART __attribute__((noinline))
@@ -39,7 +45,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_OFF pc.off                             /* an icon that is off */
 #define PU_RED 0xF800u
 #ifndef PUNTO_VERSION
-#define PUNTO_VERSION "v0.3"
+#define PUNTO_VERSION "v0.4"
 #endif
 #define PU_HOLD_MS 1500u
 #define PU_ALL_MS 5000u
@@ -49,20 +55,24 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_SAVE_MS 1000u                         /* SAVE held: everything saved */
 #define PU_SAY_MS 1500u
 #define PU_BATT_MS 600u                          /* GLO held: the battery */
-#define PU_SAY_W 121                             /* the room for a notice, at the icons' right */
+#define PU_SONG_MS 600u                          /* PLAY held: SONG */
+#define PU_SAY_W 120                             /* the room for a notice, at the icons' right */
 #define PU_SOUND 9u                              /* pu.kk: a sound chosen */
-enum { PU_HOME, PU_SEQ, PU_GLO, PU_LOOK, PU_PLAY, PU_CHAR, PU_EDIT, PU_EDIT2, PU_FX, PU_CRED };
+enum { PU_HOME, PU_SEQ, PU_GLO, PU_LOOK, PU_PLAY, PU_SONG, PU_CHAR, PU_EDIT, PU_EDIT2, PU_FX, PU_CRED };
 static struct {
     uint32_t rec_ms, kk_ms, fx_ms;
     uint8_t rec_down, deny, kk;                  /* REC is down, 2: the loop is cleared, all next; REC on Klek; a knob turned: its value is shown large, 1.. */
     uint8_t map, map_full;                       /* the effects' keyboard is on the screen; drawn without memory */
     int8_t map_fx;                               /* .. with this one playing */
     uint8_t fx_down, fx_lock;                    /* FX is down, 2: and has been used; the keys stay effects */
-    uint32_t top, line;                          /* what the icons' and the Punto's lines show: drawn when it changes; 0: anew */
+    uint32_t top, top_text, line;                /* what the icons' and the Punto's lines show: drawn when it changes; 0: anew */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
     uint8_t save_down;                           /* SAVE is down, 2: and has done it */
     uint8_t glo_down, glo_page, glo_lock;        /* GLO is down, 2: and shows the battery; the page and FX lock it found */
-    uint32_t save_ms, say_ms, glo_ms;
+    uint8_t play_down;                           /* PLAY is down, 2: and has started, 3: and has switched SONG */
+    uint8_t frame, frame_cur;                    /* the block looked at (psong.n: a new one); the one that played then */
+    uint8_t new_punti, new_empty;                /* .. what a new one will be */
+    uint32_t save_ms, say_ms, glo_ms, play_ms;
     const char *say;                             /* what became of it */
     uint8_t theme;                               /* 1..: PU_THEME's on the screen */
     uint8_t intro;                               /* the power-on's dots: 0 to come, 1 now, 2 done */
@@ -70,7 +80,7 @@ static struct {
     int32_t cred, cred_at, cred_max;             /* the credits: scrolled to, 1 + as drawn, at most */
     uint8_t hit;
     uint8_t sound[NPART];                        /* 1..: PUNTO_SOUND's; 0: none loaded yet */
-} pu = {.force = 1};
+} pu = {.force = 1, .new_punti = 1};
 
 #include "punto_save.c"
 #include "punto_draw.c"
@@ -107,6 +117,55 @@ static void punto_ui_sound(uint32_t t, uint32_t n)
     punto_dress(t, s, pu.sound[t] ? &PUNTO_SOUND[t][pu.sound[t] - 1u] : 0);
     undo_depth--;
     pu.sound[t] = (uint8_t)(n + 1u);
+}
+static const char *punto_ui_block(const char *what, uint32_t n)     /* "NEXT: E" */
+{
+    static char say[16];
+    uint32_t i = str_len(what);
+    str_cpy(say, what, sizeof say);
+    say[i] = (char)('A' + n); say[i + 1u] = 0;
+    return say;
+}
+static void punto_ui_tell(const char *say) { pu.say = say; pu.say_ms = fm1_ms; }
+/* the SONG page's knobs */
+static void punto_ui_song_knobs(const int32_t *s)
+{
+    uint32_t n = pu.frame, k, on = 0;
+    if (s[EN_K1]) {
+        n = (uint32_t)clamp((int32_t)n + s[EN_K1], 0, (int32_t)(psong.n < NBLOCK ? psong.n : NBLOCK - 1u));
+        if (song.playing || n >= psong.n || punto_song_open(n)) pu.frame = (uint8_t)n;
+        if (!song.playing) pu.frame_cur = psong.cur;
+    }
+    n = pu.frame;
+    if (s[EN_K2]) {
+        volatile uint8_t *v = n < psong.n ? &psong.b[n].punti : &pu.new_punti;
+        *v = (uint8_t)clamp((int32_t)*v + accel(EN_K2, s[EN_K2], 98), 1, 99);
+    }
+    if (s[EN_K3] && n >= psong.n) pu.new_empty = s[EN_K3] < 0;
+    if (s[EN_K4] && n < psong.n) {
+        for (k = 0; k < psong.n; k++) on += !psong.b[k].off;
+        if (s[EN_K4] > 0) psong.b[n].off = 0;
+        else if (!psong.b[n].off && on < 2u) punto_ui_tell("LAST ACTIVE");
+        else psong.b[n].off = 1;
+    }
+}
+/* SAVE tapped on the SONG page */
+static void punto_ui_song_tap(void)
+{
+    static const char *const SAY[] = {0, "MEMORY FULL", "RECORDING"};
+    uint32_t n = pu.frame, r;
+    if (n >= psong.n) {
+        r = punto_song_add(!pu.new_empty, pu.new_punti);
+        if (r) { punto_ui_tell(SAY[r]); return; }
+        if (!song.playing) (void)punto_song_open(n);
+        pu.new_punti = 1; pu.new_empty = 0;
+        punto_ui_tell(punto_ui_block("NEW: ", n));
+    } else if (!song.playing) punto_ui_tell("HOLD SAVE");
+    else if (n == psong.cur || n == psong.next) {
+        if (psong.next < psong.n) punto_ui_tell(punto_ui_block("STAY: ", psong.cur));
+        psong.next = PB_NONE;
+    } else if (!punto_song_lcm(n)) punto_ui_tell("EMPTY BLOCK");
+    else { psong.next = (uint8_t)n; punto_ui_tell(punto_ui_block("NEXT: ", n)); }
 }
 static void punto_ui_groups(char *b, uint32_t turn)      /* Klek's count of the first loop's bar, "2+2+3", if it is short */
 {
@@ -180,6 +239,10 @@ static PU_APART void punto_ui_input(void)
     if (scr_input(pressed, notes)) return;
     for (k = 0; k < NE; k++) s[k] = panel_enc(k);
     panel_moved = 0;
+    /* the block that will come, ready beforehand; the frame goes with the one that plays, unless it is elsewhere */
+    for (k = 0; k < NLOOP; k++) pattern_prepare(k, punto_song_ahead());
+    if (pu.frame == pu.frame_cur || (!song.playing && pu.frame < psong.n)) pu.frame = psong.cur;
+    pu.frame_cur = psong.cur;
     for (k = 0; k < NPART; k++) if (!pu.sound[k]) punto_ui_sound(k, 0);
     for (k = 0; k < NLOOP; k++) if (punto.loop[k].state == PT_EMPTY && trk[k].p[P_QUANT] != Q_ALL) punto_scale_set(k, PUNTO_SCALE_NEW);
     if (s[EN_PRESET]) {
@@ -246,7 +309,8 @@ static PU_APART void punto_ui_input(void)
     } else if (page == PU_LOOK) {
         if (s[EN_K1]) punto.theme = (uint8_t)clamp((int32_t)punto.theme + s[EN_K1], 0, (int32_t)NELEM(PU_THEME) - 1);
         if (s[EN_K2]) punto.toy = (uint8_t)clamp((int32_t)punto.toy + s[EN_K2], 0, (int32_t)NELEM(PU_TOY) - 1);
-    } else if (page == PU_CRED) pu.cred = clamp(pu.cred + s[EN_K1] * 26, 0, pu.cred_max);
+    } else if (page == PU_SONG) punto_ui_song_knobs(s);
+    else if (page == PU_CRED) pu.cred = clamp(pu.cred + s[EN_K1] * 26, 0, pu.cred_max);
     else if (song.sel < NLOOP) {
         l = &punto.loop[song.sel];
         if (s[EN_K1]) {
@@ -282,8 +346,25 @@ static PU_APART void punto_ui_input(void)
         pu.rec_ms = fm1_ms;
         pu.rec_down = 1;
         pu.deny = song.sel == KLEK;
-    } else if ((pressed >> panel.btn[B_PLAY]) & 1u)
-        punto.req = PTQ_PLAY;
+    }
+    if ((pressed >> panel.btn[B_PLAY]) & 1u) {
+        pu.play_down = 1;
+        pu.play_ms = fm1_ms;
+        if (!song.playing) {
+            if (psong.on && !punto.lcm) (void)punto_song_open(punto_song_after());     /* (SONG never waits on an empty one) */
+            punto.req = PTQ_PLAY;
+            pu.play_down = 2;
+        }
+    }
+    if (!((fm1_in.buttons >> panel.btn[B_PLAY]) & 1u)) {
+        if (pu.play_down == 1u && song.playing) punto.req = PTQ_PLAY;
+        pu.play_down = 0;
+    } else if (pu.play_down && pu.play_down < 3u && fm1_ms - pu.play_ms >= PU_SONG_MS) {
+        pu.play_down = 3;
+        psong.round = 0;
+        psong.on ^= 1u;
+        punto_ui_tell(psong.on ? "SONG ON" : "SONG OFF");
+    }
     if (!rec) pu.rec_down = 0;
     else if (pu.rec_down == 1u && fm1_ms - pu.rec_ms >= PU_HOLD_MS) {
         punto.req = PTQ_CLEAR;
@@ -294,7 +375,10 @@ static PU_APART void punto_ui_input(void)
     }
     if (fm1_ms - pu.rec_ms >= PU_DENY_MS) pu.deny = 0;
     if ((pressed >> panel.btn[B_SAVE]) & 1u) { pu.save_down = 1; pu.save_ms = fm1_ms; pu.say = 0; }
-    if (pu.save_down == 1u && !((fm1_in.buttons >> panel.btn[B_SAVE]) & 1u)) { pu.say = "HOLD SAVE"; pu.say_ms = fm1_ms; }
+    if (pu.save_down == 1u && !((fm1_in.buttons >> panel.btn[B_SAVE]) & 1u)) {       /* (a tap) */
+        if (punto_ui_page() == PU_SONG) punto_ui_song_tap();
+        else { pu.page = PU_SONG; pu.fx_lock = pu.kk = 0; pu.frame = pu.frame_cur = psong.cur; }
+    }
     if (!((fm1_in.buttons >> panel.btn[B_SAVE]) & 1u)) pu.save_down = 0;
     else if (pu.save_down == 1u && fm1_ms - pu.save_ms >= PU_SAVE_MS) {
         static const char *const SAY[] = {"SAVED", "STOP TO SAVE", "NOT SAVED", "MEMORY FULL"};
@@ -311,7 +395,7 @@ static PU_APART void punto_ui_input(void)
     if ((pressed >> panel.btn[B_LFO]) & 1u) {
         punto_ui_storto();
     }
-    if (recording_full) { recording_full = 0; pu.say = "MEMORY FULL"; pu.say_ms = fm1_ms; }   /* (a note played was not kept) */
+    if (recording_full || pattern_full) { recording_full = pattern_full = 0; pu.say = "MEMORY FULL"; pu.say_ms = fm1_ms; }   /* (a note played was not kept) */
     if (fm1_ms - pu.say_ms >= PU_SAY_MS) pu.say = 0;
     both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
     if (pressed & both) {
@@ -326,7 +410,7 @@ static uint32_t punto_ui_state(void) { return song.sel < NLOOP ? punto.loop[song
 static PU_APART void punto_ui_leds(void)
 {
     static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE, B_LFO, B_ENV};
-    static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_GLO, B_HOME, B_EDIT, B_EDIT, B_EDIT, B_FX, B_GLO};
+    static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_GLO, B_HOME, B_SAVE, B_EDIT, B_EDIT, B_EDIT, B_FX, B_GLO};
     static const uint8_t GLOW[3] = {7, 3, 1};    /* 1/8, 1/4, 1/2 of the light */
     static uint8_t ready;
     uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -339,7 +423,7 @@ static PU_APART void punto_ui_leds(void)
     led_put(nl, panel.btn[B_SCL], punto_sel(song.sel));
     led_put(nl, panel.btn[B_ENV], !punto.mantra && song.playing && punto.drift ? (int)blink : punto.mantra);   /* (blinks until all are as recorded) */
     led_put(nl, panel.btn[B_LFO], song.playing && punto.storto != punto.turn ? (int)blink : punto.storto != 0);   /* (blinks up to the bar) */
-    led_put(nl, panel.btn[B_SAVE], pu.save_down != 0);
+    if (pu.save_down) led_put(nl, panel.btn[B_SAVE], 1);
     led_put(nl, panel.btn[LED[punto_ui_page()]], 1);
     led_put(nl, panel.btn[B_PLAY], song.playing != 0);
     led_put(nl, panel.btn[B_OCTDN], o < 0);
@@ -379,7 +463,7 @@ static uint32_t punto_ui_every(uint32_t k)       /* seconds from Punto to Punto,
 }
 
 /* the small drawings: is (x, y), in 1/8 px from the middle, inked? */
-enum { PG_STORTO, PG_MANTRA, PG_CUT, PG_QUARTER, PG_PLAY, PG_STOP, PG_LIVE, PG_EMPTY, PG_WAIT };
+enum { PG_STORTO, PG_MANTRA, PG_CUT, PG_QUARTER, PG_NOTE, PG_PLAY, PG_STOP, PG_LIVE, PG_EMPTY, PG_WAIT };
 static int punto_ui_at(int32_t x, int32_t y, int32_t r) { return x * x + y * y <= r * r; }
 static int punto_ui_ink(uint32_t what, uint32_t on, int32_t x, int32_t y)
 {
@@ -390,15 +474,19 @@ static int punto_ui_ink(uint32_t what, uint32_t on, int32_t x, int32_t y)
             if (punto_ui_at(x + 72 - i * 72, y - (!on ? 0 : i == (int32_t)(on - 1u) % 3 ? -48 : 32), on ? 29 : 21)) return 1;
         return 0;
     case PG_MANTRA:                              /* a circle; on: it repeats */
-        if (!on) return punto_ui_at(x, y, 56) && !punto_ui_at(x, y, 43);
-        return punto_ui_at(x, y, 21) || (punto_ui_at(x, y, 57) && !punto_ui_at(x, y, 43)) || (punto_ui_at(x, y, 90) && !punto_ui_at(x, y, 76));
+        return (punto_ui_at(x, y, 70) && !punto_ui_at(x, y, 57)) || (on && (punto_ui_at(x, y, 15) || (punto_ui_at(x, y, 43) && !punto_ui_at(x, y, 30))));
     case PG_CUT:                                 /* a disc with a line through; on: in two */
         if (!on) return punto_ui_at(x, y, 79) && (!punto_ui_at(x, y, 65) || (x + y <= 9 && x + y >= -9));
-        s = x + y > 0 ? 20 : -20;
-        return (x + y > 40 || x + y < -40) && punto_ui_at(x - s, y - s, 72);
+        s = x + y > 0 ? 12 : -12;
+        return (x + y > 32 || x + y < -32) && punto_ui_at(x - s, y - s, 66);
     case PG_QUARTER:                             /* a quarter of a circle, empty or full */
         if (!punto_ui_at(x, y, 82)) return 0;
         return !punto_ui_at(x, y, 68) || (x >= 0 && y <= 0 && (on || x < 14 || y > -14)) ;
+    case PG_NOTE:                                /* a quaver: its head, leaning, the stem, the flag */
+        i = ((x + 15) * 115 - (y - 35) * 54) / 128; s = ((x + 15) * 54 + (y - 35) * 115) / 128;
+        if (i * i * 484 + s * s * 900 < 435600) return 1;
+        if (x >= -2 && x < 13) return y > -72 && y < 34;
+        return x >= 13 && x < 39 && y > -72 + (x - 13) * 11 / 8 && y < -38 + (x - 13) * 10 / 8;
     case PG_PLAY: return x >= -28 && x <= 36 && 64 * (y < 0 ? -y : y) <= 36 * (36 - x);
     case PG_STOP: return x >= -28 && x <= 28 && y >= -28 && y <= 28;
     case PG_LIVE:                                /* three fingers */
@@ -414,7 +502,11 @@ static void punto_ui_shape(int32_t cx, int32_t cy, int32_t half, uint32_t what, 
     for (y = -half; y < half; y++)
         for (x = -half; x < half; x++) {
             uint32_t n = 0;
-            for (i = 0; i < 16; i++) n += (uint32_t)punto_ui_ink(what, on, x * 8 + 1 + 2 * (i & 3), y * 8 + 1 + 2 * (i >> 2));
+            for (i = 0; i < 16; i++) {
+                int32_t u = x * 8 + 1 + 2 * (i & 3), v = y * 8 + 1 + 2 * (i >> 2);
+                if (what < PG_NOTE) { u = u * 20 / 17; v = v * 20 / 17; }   /* (the top line's: room for five) */
+                n += (uint32_t)punto_ui_ink(what, on, u, v);
+            }
             if (n && (uint32_t)(cx + x) < cv_w && (uint32_t)(cy + y) < cv_h) {
                 uint16_t *px = &cv_px[(uint32_t)(cy + y) * cv_w + (uint32_t)(cx + x)];
                 *px = swap16(mix565(swap16(*px), c, n * 2u));
@@ -456,7 +548,8 @@ static void punto_ui_line(uint32_t secs)
         if (secs) punto_ui_secs(b, secs);
     } else fmt_int(b, (int32_t)left);
     pu.hit = hit != 0;
-    sig = 1u << 31 | (hit ? hit : n << 25 | bright << 24 | close << 23 | str_hash(dots, b) % 0x7FFFFFu);
+    /* (what is shown itself, not a hash of it: two may have the same one, and the line would stay as it was) */
+    sig = 1u << 31 | (hit ? hit : n << 26 | bright << 25 | close << 24 | dots << 19 | ((run ? left : secs) & 0x7FFFFu));
     if (sig == pu.line) return;
     pu.line = sig;
     cv_begin(240, 36, PU_BG);
@@ -591,7 +684,7 @@ static void punto_ui_apart(const char *const *name, int32_t at[4])
     }
 }
 /* the four knobs' names, a page each (CHARACTER: the synth's own) */
-static const char *const PU_LABEL[9][4] = {{"BASS", "LEAD", "SPEC", "KLEK"}, {"SCALE", "BEATS", "VALUE", "BARS"}, {"LIGHTS", "SWING", "KEY", "BPM"}, {"THEME", "TOY", "", ""}, {"BASS", "LEAD", "SPEC", "KLEK"}, {"", "", "", ""},
+static const char *const PU_LABEL[10][4] = {{"BASS", "LEAD", "SPEC", "KLEK"}, {"SCALE", "BEATS", "VALUE", "BARS"}, {"LIGHTS", "SWING", "KEY", "BPM"}, {"THEME", "TOY", "", ""}, {"BASS", "LEAD", "SPEC", "KLEK"}, {"BLOCK", "PUNTI", "", "ACTIVE"}, {"", "", "", ""},
     {"CUTOFF", "RESO", "ATK", "REL"}, {"FUZZ", "DELAY", "REVERB", "CHOR"}, {"DELAY", "REPEATS", "ROOM", "TONE"}};
 /* what a tap or a hold has to say, instead of anything else; 0: nothing */
 static const char *punto_ui_says(char *b)
@@ -614,7 +707,7 @@ static const char *punto_ui_knob_name(uint32_t page)     /* the one just turned 
  * second is a secret: no dots, no name of its own. (The credits, GLO's third, have all of the screen) */
 static void punto_ui_title(uint32_t page)
 {
-    static const char *const NAME[] = {"MIXER", "LOOP", "GLOBAL", "LOOK", "MIXER", "SOUND", "SHAPE", "EFFECTS", "PERFORM"};
+    static const char *const NAME[] = {"MIXER", "LOOP", "GLOBAL", "LOOK", "MIXER", "SONG", "SOUND", "SHAPE", "EFFECTS", "PERFORM"};
     uint32_t i, n = page == PU_GLO || page == PU_LOOK ? 3u : page < PU_CHAR || page > PU_EDIT2 ? 0u : punto_ui_character() ? 3u : 2u;
     uint32_t at = page < PU_CHAR ? page - PU_GLO : n + page - PU_EDIT2 - 1u;
     cv_begin(240, 12, PU_BG);
@@ -625,13 +718,45 @@ static void punto_ui_title(uint32_t page)
     for (i = 0; i < n; i++) cv_disc(234 - (int32_t)(n - 1u - i) * 9, 6, 7, i == at ? PU_ACC : PU_OFF, 0);
     cv_blit(0, 188);
 }
-/* the icons: the four gestures always, gray while off, blinking on their way in or out. At their right, and nowhere else,
+static void punto_ui_round(char *b)              /* "2/4": this block's Punti */
+{
+    uint32_t p = psong.b[psong.cur].punti, r = psong.round + 1u;
+    fmt_int(b, (int32_t)(r < p ? r : p));
+    str_cpy(b + str_len(b), "/", 2);
+    fmt_int(b + str_len(b), (int32_t)p);
+}
+/* the SONG page: the blocks, each with its letter and its Punti, the one that plays full, the one launched with a double
+ * edge, the one looked at framed; the last is a new one */
+static void punto_ui_blocks(void)
+{
+    uint32_t row, k, all = psong.n < NBLOCK ? psong.n + 1u : NBLOCK, blink = (fm1_ms / 250u) & 1u;
+    char b[8];
+    for (row = 0; row < 2u; row++) {
+        cv_begin(240, 44, PU_BG);
+        for (k = row * 5u; k < all && k < row * 5u + 5u; k++) {
+            int32_t x = 6 + (int32_t)(k % 5u) * 46, plus = k == psong.n, cur = k == psong.cur, off = !plus && psong.b[k].off;
+            uint16_t face = cur ? PU_ACC : PU_BG, ink = cur ? PU_BG : plus || off ? PU_OFF : punto_song_lcm(k) ? PU_INK : PU_MID;
+            if (k == pu.frame) { cv_rrect(x - 3, 1, 48, 43, 9, PU_INK, PU_BG); cv_rrect(x - 1, 3, 44, 39, 7, PU_BG, PU_INK); }
+            cv_rrect(x, 4, 42, 37, 6, k == psong.next ? (blink ? PU_ACC : PU_OFF) : cur ? PU_ACC : off ? PU_LOW : PU_OFF, PU_BG);
+            if (!cur) cv_rrect(x + 1 + (k == psong.next), 5 + (k == psong.next), 40 - 2 * (k == psong.next), 35 - 2 * (k == psong.next), 5, PU_BG, k == psong.next ? (blink ? PU_ACC : PU_OFF) : off ? PU_LOW : PU_OFF);
+            if (plus) { cv_rect(x + 15, 21, 12, 2, PU_MID); cv_rect(x + 20, 16, 2, 12, PU_MID); continue; }
+            b[0] = (char)('A' + k); b[1] = 0;
+            cv_text_c(x + 21, 7, TY_LB, b, ink, face);
+            if (off) str_cpy(b, "OFF", sizeof b);
+            else if (cur && song.playing && psong.on) punto_ui_round(b);
+            else { b[0] = 'x'; fmt_int(b + 1, psong.b[k].punti); }
+            cv_text_c(x + 21, ty_y(32, &AF_SM), &AF_SM, b, cur ? PU_BG : off ? PU_OFF : PU_MID, face);
+        }
+        cv_blit(0, 100 + row * 44u);
+    }
+}
+/* the icons: SONG with the letter of the block that plays, blinking the one launched; the four gestures always, gray while off, blinking on their way in or out. At their right, and nowhere else,
  * the notices: what was just done, turned or chosen, the count to a take, the Taglio. Under them, in SEQ: how
  * often the Punto comes, as the knobs set it */
 static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
 {
-    static const uint8_t X[4] = {18, 46, 73, 99};
-    uint32_t blink = (fm1_ms / 250u) & 1u, k, sig, sel = song.sel, lit[4], on[4];
+    static const uint8_t X[4] = {82, 60, 105, 40};           /* (in the order of the buttons: SEL ENV LFO ARP) */
+    uint32_t blink = (fm1_ms / 250u) & 1u, k, sig, sig_on = 0, sel = song.sel, lit[4], on[4];
     int32_t bar = -1, fx = punch.req >= 0 ? punch.req : punch.cur;
     char b[24], c[12] = "";
     const char *say = punto_ui_says(b);
@@ -654,6 +779,12 @@ static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
         str_cpy(b + k, " ", 2);
         if (pu.kk == 1u) fmt_int(b + k + 1u, bar = punto.klekiness); else bar = punto_ui_value(page, pu.kk - 2u, b + k + 1u);
         say = b;
+    } else if (page == PU_SONG && !count && pu.frame >= psong.n) say = "SAVE: ADD";
+    else if (page == PU_SONG && !count && psong.next < psong.n) say = punto_ui_block("NEXT: ", psong.next);
+    else if (page == PU_SONG && !count && song.playing && psong.on) {
+        b[0] = (char)('A' + psong.cur); b[1] = ' ';
+        punto_ui_round(b + 2);
+        say = b;
     } else if (page == PU_FX && !count && fx >= 0) say = punch_needs_ring(fx) && punch_memory_failed ? "NO MEMORY" : PUNCH_NAME[fx];
     else if (!count && on[2]) say = punto_held() ? "TAGLIO" : "RETURN";
     else if (!count && page == PU_SEQ && secs) {
@@ -661,21 +792,26 @@ static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
         punto_ui_secs(b + 6, secs);
         say = b;
     } else if (!count && page >= PU_CHAR && page != PU_FX && pu.sound[sel]) say = PUNTO_SOUND[sel][pu.sound[sel] - 1u].name;
-    sig = str_hash(on[0] << 16 | on[1] << 15 | on[2] << 14 | on[3] << 13 | lit[0] << 12 | lit[1] << 11 | lit[2] << 10 | (count < 4u ? count : 4u), say ? say : "");
-    sig = str_hash(sig ^ (uint32_t)(bar + 1) << 20, c);
-    sig = sig << 1 | 1u;                         /* (never 0, and each its own) */
-    if (sig == pu.top) return;
-    pu.top = sig;
+    /* drawn again when any of it changes: all of what is shown in one word, the notice's text in the other */
+    char t[2] = {(char)('A' + (psong.next < psong.n ? psong.next : psong.cur)), 0};
+    uint32_t wait = psong.next < psong.n ? 1u + blink : 0u, text = 0x811C9DC5u;
+    for (k = 0; k < 4u; k++) sig_on |= (on[k] != 0) << k | (lit[k] != 0) << (k + 4u);
+    sig = 1u << 31 | sig_on | (count < 4u ? count : 4u) << 8 | wait << 11 | (psong.on & 1u) << 13 | (uint32_t)(t[0] - 'A') << 14 | (uint32_t)(bar + 1) << 17 | (say != 0) << 24 | (on[0] & 15u) << 25;
+    text = str_hash(str_hash(text, say ? say : "") * 31u, c);
+    if (sig == pu.top && text == pu.top_text) return;
+    pu.top = sig; pu.top_text = text;
     cv_begin(240, 32, PU_BG);
     for (k = 0; k < 4u; k++) punto_ui_shape(X[k], 17, 13, k, on[k], lit[k] ? PU_ACC : PU_OFF);
+    punto_ui_shape(11, 17, 10, PG_NOTE, 0, psong.on ? PU_ACC : PU_OFF);
+    cv_text(17, ty_y(17, TY_LB), TY_LB, t, !wait ? PU_INK : blink ? PU_ACC : PU_OFF);
     if (count)
         for (k = 0; k < 4u; k++) cv_disc(160 + (int32_t)k * 22, 16, k < count ? 17 : 15, k < count ? PU_INK : PU_OFF, k >= count);     /* .. going out one by one */
     else if (say) {
-        cv_text_r(236, *c ? 0 : bar >= 0 ? 4 : 8, TY_LB, say, PU_INK, PU_BG);
-        if (*c) cv_text_r(236, 15, TY_LB, c, PU_MID, PU_BG);
+        cv_text_r(238, *c ? 0 : bar >= 0 ? 4 : 8, TY_LB, say, PU_INK, PU_BG);
+        if (*c) cv_text_r(238, 15, TY_LB, c, PU_MID, PU_BG);
         if (bar >= 0) {
-            cv_rect(116, 26, 120, 3, PU_LOW);
-            cv_rect(116, 26, bar * 120 / 100, 3, PU_ACC);
+            cv_rect(118, 26, 120, 3, PU_LOW);
+            cv_rect(118, 26, bar * 120 / 100, 3, PU_ACC);
         }
     }
     cv_blit(0, 0);
@@ -726,7 +862,8 @@ static void punto_ui_frame(void)
         else if (page >= PU_CHAR) punto_view(page);
         else {
             if (pview.shown) { pview.shown = 0; lcd_fill(0, 100, 240, 88, PU_BG); gfx_forget(); }
-            for (k = 0; k <= KLEK; k++) punto_ui_track(k);
+            if (page == PU_SONG) punto_ui_blocks();
+            else for (k = 0; k <= KLEK; k++) punto_ui_track(k);
         }
     }
     punto_ui_title(page);
@@ -741,6 +878,14 @@ static void punto_ui_frame(void)
         if (punto_key > 0) v[2][0] = '+';
         fmt_int(v[2] + (punto_key > 0), punto_key);
         fmt_int(v[3], song.g[G_BPM]);
+    }
+    else if (page == PU_SONG) {
+        uint32_t n = pu.frame, fresh = n >= psong.n, m = fresh ? 0u : punto_song_lcm(n), p = fresh ? pu.new_punti : psong.b[n].punti;
+        v[0][0] = fresh ? '+' : (char)('A' + n);
+        fmt_int(v[1], (int32_t)p);
+        if (fresh) { str_cpy(v[2], pu.new_empty ? "EMPTY" : "COPY ", 8); if (!pu.new_empty) v[2][5] = (char)('A' + psong.cur); }
+        else if (m) { m = (m * p * 15u + (uint32_t)song.g[G_BPM] / 2u) / (uint32_t)song.g[G_BPM]; punto_ui_secs(v[2], m < 5999u ? m : 5999u); }
+        if (!fresh) str_cpy(v[3], psong.b[n].off ? "OFF" : "ON", 8);
     }
     else if (page == PU_SEQ && !klek) {
         str_cpy(v[0], PUNTO_SCALE[punto_scale(sel)].name, 8);
@@ -771,11 +916,13 @@ static void punto_ui_frame(void)
         int32_t at[4];
         const char *name[4];
         for (k = 0; k < 4u; k++) name[k] = page == PU_CHAR ? h1_desc(&trk[sel], k + 1u)->label : PU_LABEL[page][k];
+        if (page == PU_SONG && pu.frame >= psong.n) { name[2] = "FROM"; name[3] = ""; }
         punto_ui_apart(name, at);
+        if (page == PU_SONG) { at[0] = 32; at[1] = 92; at[2] = 151; at[3] = 209; }
         if (page == PU_SEQ && !punto_ui_bars_free()) { at[0] = 28; at[1] = 84; at[2] = 140; at[3] = 193; }     /* (room for the padlock) */
         for (k = 0; k < 4u; k++) {
             if (page == PU_PLAY && k == KLEK) break;
-            int lock = page == PU_SEQ && k == 3u && !punto_ui_bars_free(), off = lock || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (!(k & 1u) && st != PT_EMPTY)));
+            int lock = page == PU_SEQ && k == 3u && !punto_ui_bars_free(), off = lock || (page == PU_SONG && k == 2u && pu.frame < psong.n) || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (!(k & 1u) && st != PT_EMPTY)));
             if (lock) {                          /* not to be missed: in negative, with a padlock */
                 cv_rrect(169, 3, 70, 36, 6, PU_INK, PU_BG);
                 cv_rrect(221, 13, 9, 12, 4, PU_BG, PU_INK);

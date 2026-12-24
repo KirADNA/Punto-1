@@ -377,9 +377,11 @@ static int recording_owns(const track_t *t, uint32_t note)
 {
     return recording_refs[trk_index(t)][note & 127u] != 0;
 }
+/* the arp sounds this note (arp_note 0 is "none", and note 0 is a note: taken for the arp's it would never end) */
+static int arp_sounds(const track_t *t, uint32_t note) { return t->arp_note && t->arp_note == note; }
 static void recording_off(track_t *t, uint32_t note)
 {
-    if (recording_owns(t, note) || t->arp_note == note ||
+    if (recording_owns(t, note) || arp_sounds(t, note) ||
         (live_held[trk_index(t)][note >> 5] & (1u << (note & 31u)))) return;
     for (uint32_t k = 0; k < t->seq_n; k++) if (t->seq_notes[k] == note) return;
     trk_note_off(t, note);
@@ -446,8 +448,8 @@ static void recording_reindex(void)
         recording_next[i] = recording_head[owner]; recording_head[owner] = (uint16_t)i;
         recording_tracks |= (uint8_t)(1u << (owner / NPAT));
         if (recording_sounding(i) && trk[owner / NPAT].pattern == owner % NPAT) {
-            recording_refs[owner / NPAT][recorded_note(&recording[i])]++;
 #if MELODEE_RECORD_QUEUE
+            recording_refs[owner / NPAT][recording_message[i] & 127u]++;    /* (as it sounds: Mantra may have changed it) */
             uint32_t tr = owner / NPAT, view = recording_view(&trk[owner / NPAT], &recording[i]);
             recording_queue_set_view(i, view);
             recording_watch[tr][view]++;
@@ -455,6 +457,8 @@ static void recording_reindex(void)
             recording_heap_room(tr);    /* (never full: the store was reset above, each slot is visited once) */
             uint32_t at = recording_heap_count[tr]++;
             recording_heap_fix(tr, at, i);
+#else
+            recording_refs[owner / NPAT][recorded_note(&recording[i])]++;
 #endif
         }
         if ((recording_sounding(i) || (recording_flags[i] & 1u)) && trk[owner / NPAT].pattern == owner % NPAT) recording_live_add(i);
@@ -599,6 +603,10 @@ static void recording_insert(track_t *t, uint32_t i)
 static void recording_sort(uint32_t owner)
 {
 #if MELODEE_RECORD_CURSOR
+    uint32_t last = recording_head[owner], next;       /* in order already, as a pattern that comes back is: one look is enough */
+    if (last >= RECORD_MAX) return;
+    while ((next = recording_next[last]) < RECORD_MAX && recording_due[last] <= recording_due[next]) last = next;
+    if (next >= RECORD_MAX) return;
     for (uint32_t width = 1;; width *= 2u) {
         uint32_t p = recording_head[owner], merges = 0;
         uint16_t head = RECORD_MAX, *tail = &head;
@@ -787,8 +795,9 @@ static int recording_copy(const track_t *from, uint32_t source, track_t *t, uint
     if (count > free) return 2;
     if (!apply) return 0;
     recording_drop(t, dst);
-    for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel && recorded_owner(&recording[i]) == src)
-        for (uint32_t j = 0; j < RECORD_MAX; j++) if (!recording[j].vel) {
+    /* (each free slot is looked for from the last one on: the interrupts are off) */
+    for (uint32_t i = 0, j = 0; i < RECORD_MAX; i++) if (recording[i].vel && recorded_owner(&recording[i]) == src)
+        for (; j < RECORD_MAX; j++) if (!recording[j].vel) {
             recording[j] = recording_snapshot(i); recorded_set_owner(&recording[j], dst);
             memset(&recording_run[j], 0, sizeof recording_run[j]); recording_flags[j] = 0;
             break;

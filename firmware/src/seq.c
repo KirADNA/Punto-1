@@ -921,7 +921,7 @@ static void audition_stop(void)
     track_t *t = &trk[audition_owner % NTRK];
     for (uint32_t i=0;i<audition_n;i++) {
         uint32_t note=audition_played[i];
-        if (!(live_held[trk_index(t)][note>>5] & (1u<<(note&31u))) && t->arp_note!=note && !recording_owns(t,note)) trk_note_off(t,note);
+        if (!(live_held[trk_index(t)][note>>5] & (1u<<(note&31u))) && !arp_sounds(t,note) && !recording_owns(t,note)) trk_note_off(t,note);
     }
     audition_active=audition_n=0;
 }
@@ -937,7 +937,7 @@ static __attribute__((noinline)) void audition_tick(uint32_t n)
         uint32_t count=audition_count;
         for(uint32_t i=0;i<count;i++) {
             uint32_t note=audition_notes[i];
-            if ((live_held[trk_index(t)][note>>5] & (1u<<(note&31u))) || t->arp_note==note) continue;
+            if ((live_held[trk_index(t)][note>>5] & (1u<<(note&31u))) || arp_sounds(t,note)) continue;
             audition_played[audition_n++]=(uint8_t)note; trk_note_on(t,note,audition_vel[i]);
         }
         drum_event_pitch=0;drum_event_length=0;
@@ -1001,7 +1001,7 @@ static void seq_release(track_t *t)
     uint32_t i;
     for (i = 0; i < t->seq_n; i++)
         if (!(live_held[trk_index(t)][t->seq_notes[i] >> 5] & (1u << (t->seq_notes[i] & 31u))) &&
-            t->arp_note != t->seq_notes[i] && !recording_owns(t, t->seq_notes[i]))
+            !arp_sounds(t, t->seq_notes[i]) && !recording_owns(t, t->seq_notes[i]))
             trk_note_off(t, t->seq_notes[i]);
     t->seq_n = 0;
     t->seq_hold = 0;
@@ -1342,12 +1342,16 @@ static void punto_tick(uint32_t n);                /* punto.c */
 static void punto_return(uint32_t n);
 #if MELODEE_PUNTO
 static void punto_mantra(uint32_t n);
+static void punto_song_tick(uint32_t n);
 #endif
 static void seq_advance_part(uint32_t n)
 {
     uint32_t i, beat = seq_beat_samples(), nt = trk_n();
     if (nt < NPART) nt = NPART;                       /* unused MIDI slots have no clock state to maintain */
     chain_tick(n);
+#if MELODEE_PUNTO
+    punto_song_tick(n);
+#endif
     punto_return(n);
 #if MELODEE_PUNTO
     punto_mantra(n);
