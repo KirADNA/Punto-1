@@ -45,7 +45,7 @@ static void music(void)
     punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
     for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
     punto_scale_set(0, 6); punto_scale_set(1, 0); punto_scale_set(2, 9);
-    punto.lead = 2; punto.storto = 1; punto.swing = 35; punto_key = -5; punto.lights = 2; punto.theme = 4; punto.toy = 3;
+    punto.lead = 2; punto.storto = 1; punto.swing = 35; punto_key = -5; punto.lights = 2; punto.quant = PQ_8T; punto.theme = 4; punto.toy = 3;
     for (uint32_t i = 0; i < 3; i++) {
         track_t *t = &trk[N[i][0]];
         punto_quarter[N[i][0]][N[i][1]] = (uint8_t)N[i][2];
@@ -69,7 +69,7 @@ static int same(uint32_t bpm)
         psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
         trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&
         punto.loop[0].state == PT_PLAY && punto.loop[1].state == PT_EMPTY && punto.loop[2].state == PT_PLAY &&
-        punto.loop[0].len == 7 && punto.loop[0].beats == 7 && punto.loop[0].bars == 4 && punto.loop[2].bars == 1 && punto.lead == 2 && punto.swing == 35 && punto_key == -5 && punto.lights == 2 && punto.theme == 4 && punto.toy == 3 && trk[0].p[P_SLEN] == 28 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 280;
+        punto.loop[0].len == 7 && punto.loop[0].beats == 7 && punto.loop[0].bars == 4 && punto.loop[2].bars == 1 && punto.lead == 2 && punto.swing == 35 && punto_key == -5 && punto.lights == 2 && punto.quant == PQ_8T && punto.theme == 4 && punto.toy == 3 && trk[0].p[P_SLEN] == 28 && punto.loop[1].len == 13 && punto.loop[1].div == 0 && punto.loop[2].len == 5 && punto.loop[2].div == 2 && punto.lcm == 280;
 }
 int main(void)
 {
@@ -115,11 +115,12 @@ int main(void)
     uint32_t each = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) each += recorded_owner(&recording[i]) % NPAT < 2u ? 1u : 100u;
     whole &= each == 6; seq_start(); run_until(4); whole &= song.playing != 0; seq_stop(); hush();
     bad += scheck(".. each with its notes, scales, lengths and Storto", whole);
-    { uint32_t i = PV_N - 4u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
-    off_and_on(); whole = punto_load() && psong.n == 1 && psong.cur == 0 && !trk[0].pattern && punto.loop[0].state == PT_PLAY && same(139);
+    { uint32_t i = PV_N - 6u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
+    off_and_on(); whole = punto_load() && psong.n == 1 && psong.cur == 0 && !trk[0].pattern && punto.loop[0].state == PT_PLAY && !punto.quant; punto.quant = PQ_8T; whole &= same(139);
     bad += scheck("saved again by a version without the song: the block it had, and only that", whole);
-    { uint32_t i = PV_N - 8u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_N - 10u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
+    whole &= punto.quant == PQ_OFF;
     bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);
     /* as full as it gets: eight blocks, a note on every step until there is no room; it can still be saved, all of it */
     punto_song_reset(); for (uint32_t k = 0; k < NLOOP; k++) { punto.loop[k].len = 64; punto.loop[k].div = 2; punto.loop[k].bars = 1; punto_wipe(k); punto.loop[k].state = PT_PLAY; }

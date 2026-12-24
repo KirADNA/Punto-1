@@ -8,6 +8,7 @@
 #define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
 enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for a place among the others */
 enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL, PTQ_STOP };    /* STOP: no longer recording, if it was */
+enum { PQ_OFF, PQ_16, PQ_8, PQ_16T, PQ_8T, PQ_N };                              /* QUANT: the grid the loops are heard on */
 enum { PL_OFF, PL_ACTIVE, PL_ON };                                             /* the lights */
 #define PT_COUNT_BEATS 4u
 #define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
@@ -32,6 +33,7 @@ static struct {
     volatile uint8_t mantra, drift;      /* MANTRA is on; bit a loop: it is not as recorded now (punto_mantra.c) */
     uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
     volatile uint8_t swing;              /* 0..100: every other sixteenth later, 100 by two fifths of one (punto_swing) */
+    volatile uint8_t quant;              /* PQ_*: only what is heard, the recorded notes stay where they were played (punto_quant_on) */
     volatile uint8_t lights;             /* PL_* */
     uint8_t theme, toy;                  /* the screen's colours, SEQ's toy (punto_draw.c) */
     uint32_t swung;                      /* what punto_swing has left over */

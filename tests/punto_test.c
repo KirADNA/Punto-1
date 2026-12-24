@@ -644,6 +644,82 @@ static int test_lowest(void)                     /* note 0 is a note: it ends (a
     int ok = most == 1 && ends == 6; request(PTQ_PLAY); for (uint32_t i = 0; i < 50; i++) block();
     return check("the lowest note there is ends like the others", ok);
 }
+/* the place QUANT should give, looked for one by one */
+static uint32_t quant_slow(uint32_t at, uint32_t bar, uint32_t loop, uint32_t q)
+{
+    static const double STEP[] = {0, 1, 2, 2.0 / 3, 4.0 / 3};
+    double best = 0, far = 1e18, in = at % bar;
+    for (uint32_t n = 0; ; n++) {
+        double g = n * STEP[q] * PT_TICK, d; if (g > bar) g = bar;
+        d = g > in ? g - in : in - g;
+        if (d <= far) { far = d; best = g; }
+        if (g >= bar) break;
+    }
+    double to = at - at % bar + best;
+    return to > loop - 0.6 ? 0u : (uint32_t)(to + 0.5);
+}
+static int test_quant(void)
+{
+    int bad = 0, ok = 1; track_t *t = &trk[0]; uint32_t rnd = 7, tried = 0;
+    riff(120, 4, 1, 0, 4); seq_stop();
+    for (uint32_t div = 0; div < 3; div++) for (uint32_t beats = 1; beats <= 16; beats++) for (uint32_t bars = 1; bars <= 4; bars *= 2) {
+        int16_t len = t->p[P_SLEN], was_div = t->p[P_SDIV]; uint8_t b = punto.loop[0].beats;
+        t->p[P_SDIV] = (int16_t)div; t->p[P_SLEN] = (int16_t)(beats * bars); punto.loop[0].beats = (uint8_t)beats;
+        uint32_t unit = punto_unit(t), loop = beats * bars * unit;
+        for (uint32_t q = 1; q < PQ_N; q++) for (uint32_t i = 0; i < 200; i++, tried++) {
+            punto.quant = (uint8_t)q; rnd = rnd * 1664525u + 1013904223u;
+            uint32_t at = i < 4 ? loop - 1 - i : i < 8 ? i - 4 : (rnd >> 3) % loop, got = punto_quant_on(t, at, unit), want = quant_slow(at, beats * unit, loop, q), d = got > want ? got - want : want - got;
+            if (d > 1 && ok) { printf("  div %u, %u x %u, grid %u: %u goes to %u, not %u\n", div, beats, bars, q, at, got, want); ok = 0; }
+        }
+        t->p[P_SDIV] = was_div; t->p[P_SLEN] = len; punto.loop[0].beats = b; punto.quant = 0;
+    }
+    bad += check("QUANT: the nearest place, the grid anew at each bar, in every metre", ok && tried > 100000);
+
+    fresh(120, 7, 1); punto.quant = PQ_16; zero();
+    note(61, 1.15, 1.6); note(62, 2.3, 2.6); note(63, 3.35, 3.6); note(64, 6.85, 6.92); heard_n = 0;
+    until(13.9); ok = heard_n == 3 && near(heard_at[0], 8) && near(heard_at[1], 9.5) && near(heard_at[2], 10.5);
+    bad += check(".. struck just before the end: it is the next start's, but not at once a second time", ok);
+    heard_n = 0; until(20.9); ok = heard_n == 4 && heard_note[0] == 64 && near(heard_at[0], 14) && near(heard_at[1], 15) && near(heard_at[2], 16.5);
+    bad += check(".. then once a pass, on the grid", ok);
+    until(21.2); punto.quant = PQ_OFF; until(27.95); heard_n = 0; until(34.95);
+    ok = heard_n == 4 && near(heard_at[0], 29.15) && near(heard_at[1], 30.3) && near(heard_at[2], 31.35) && near(heard_at[3], 34.85);
+    bad += check(".. off again: every note where it was played", ok);
+
+    ok = 1;
+    for (uint32_t i = 0; i < 14; i++) {          /* turned in the middle of a pass, from any to any; heard from the next one on */
+        uint32_t q = (i * 3u + i / 5u) % PQ_N; double z = 7 * (6 + 3 * i);
+        until(z - 7 + 0.4 * i); punto.quant = (uint8_t)q; until(z - 0.1); heard_n = 0; until(z + 13.9 - (q ? 0 : 0.01));
+        uint32_t want = 8, good = 0;
+        for (uint32_t h = 0; h < heard_n; h++) for (uint32_t p = 0; p < 2; p++) {
+            double raw[4] = {1.15, 2.3, 3.35, 6.85}, at = 0;
+            uint32_t k = heard_note[h] - 61; if (k > 3) continue;
+            static const double STEP[] = {0, 0.5, 1, 1.0 / 3, 2.0 / 3};
+            at = raw[k]; if (q) { double b = 1e9; for (double g = 0; g < 7.01; g += STEP[q]) if (fabs(g - raw[k]) < fabs(b - raw[k])) b = g; if (fabs(7 - raw[k]) <= fabs(b - raw[k])) b = 0; at = b >= 6.99 ? 0 : b; }
+            good += near(heard_at[h], z + p * 7 + at);
+        }
+        /* (off: the last one of the pass before is heard just before this one's start) */
+        if (good != want || heard_n > want + (q == PQ_OFF)) { printf("  grid %u: %u heard, %u right\n", q, heard_n, good); ok = 0; }
+    }
+    bad += check(".. turned while it plays: each note once a pass, where it should be", ok);
+
+    fresh(120, 4, 1); punto.quant = PQ_8; zero(); note(60, 2.1, 2.2); until(2.3); on(67); until(2.35); on(60); until(2.6); off(67); until(3); off(60);
+    until(5); heard_n = 0; until(6.4); until(7.9);
+    ok = heard_n == 2 && heard_note[0] + heard_note[1] == 127 && near(heard_at[0], 6) && near(heard_at[1], 6) && notes_kept() == 3;
+    if (!ok) for (uint32_t h = 0; h < heard_n; h++) printf("  heard %u at %.3f\n", heard_note[h], heard_at[h]);
+    bad += check(".. the same note twice in one place: once; the others with it are heard", ok);
+    until(8.05); punto.loop[0].len = 5; until(12.9); heard_n = 0; until(17.9);
+    ok = heard_n == 2 && near(heard_at[0], 15) && near(heard_at[1], 15) && trk[0].p[P_SLEN] == 5;
+    if (!ok) for (uint32_t h = 0; h < heard_n; h++) printf("  heard %u at %.3f\n", heard_note[h], heard_at[h]);
+    bad += check(".. a beat more: still on the grid", ok);
+    fresh(120, 4, 1); punto.quant = PQ_16; zero(); note(60, 1.05, 1.2); note(62, 2.4, 2.7); until(4.5); punto.swing = 100; while (punto.at) block(); while (!punto.at) block(); while (punto.at) block();
+    double from = now8; heard_n = 0; until(from + 3.9);
+    ok = heard_n == 2 && near(heard_at[0], from + 1) && near(heard_at[1], from + 2.7);
+    if (!ok) for (uint32_t h = 0; h < heard_n; h++) printf("  heard %u at %.3f\n", heard_note[h], heard_at[h] - from);
+    bad += check(".. with SWING: what is between the beats swings", ok);
+    punto.swing = 0;
+    punto.quant = PQ_OFF; request(PTQ_CLEAR_ALL); block(); song.sel = 0;
+    return bad;
+}
 static int test_swing(void)
 {
     int bad = 0, ok = 1;
@@ -849,7 +925,7 @@ static int test_again(void)
 }
 int main(void)
 {
-    int bad = test_again() + test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_song() + test_lowest() + test_bars() + test_soon() + test_swing() + test_klek() + test_taglio() + test_hand() + test_klekiness();
+    int bad = test_again() + test_quant() + test_count() + test_lengths() + test_edges() + test_resize() + test_dub() + test_transport() + test_loops() + test_storto() + test_mantra() + test_song() + test_lowest() + test_bars() + test_soon() + test_swing() + test_klek() + test_taglio() + test_hand() + test_klekiness();
     if (bad) printf("punto: %d FAILED\n", bad);
     return bad != 0;
 }

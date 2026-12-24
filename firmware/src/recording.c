@@ -569,12 +569,41 @@ static uint32_t recording_quant_on(const track_t *t, const recorded_note_t *r, u
     }
     return best == loop ? 0u : best;
 }
+#if MELODEE_PUNTO
+/* PUNTO-1's QUANT: where a note is heard, the nearest place on the grid. The grid begins again at each bar, whatever its
+ * metre, so the next bar's start is on it too; past the last bar that is the loop's own start. What is recorded does not
+ * change: QUANT off, and every note is back where it was played. */
+#define PT_FL_NEXT 64u                           /* recording_flags: struck just now, before the loop's start it is heard at: not at once again */
+static uint32_t punto_quant_on(const track_t *t, uint32_t at, uint32_t period)
+{
+    static const uint8_t THIRDS[PQ_N] = {0, 3, 6, 2, 4};     /* of a sixteenth */
+    uint32_t k = trk_index(t), len = (uint32_t)t->p[P_SLEN], beats, bar, in, step, to, off;
+    if (k >= NLOOP || !punto.quant) return at;
+    beats = punto.loop[k].beats;
+    if (!beats || len % beats) beats = len;
+    bar = beats * period; in = at % bar;
+    step = PT_TICK * THIRDS[punto.quant % PQ_N];
+    to = ((in * 3u + step / 2u) / step * step + 1u) / 3u;
+    off = to > in ? to - in : in - to;
+    if (to > bar || bar - in <= off) to = bar;   /* (the grid may not divide the bar) */
+    to += at - in;
+    return to >= len * period ? 0u : to;
+}
+#endif
 static uint32_t recording_on(const track_t *t, const recorded_note_t *r, uint32_t period)
 {
+#if MELODEE_PUNTO
+    return punto_quant_on(t, recording_raw_on(t, r, period), period);
+#else
     return recording_raw_on(t, r, period);
+#endif
 }
 static uint32_t recording_key(const track_t *t)
 {
+#if MELODEE_PUNTO                                /* (no SWING, no RECQ here: their bits are QUANT's and the bar's) */
+    if (trk_index(t) < NLOOP)
+        return (uint32_t)punto.quant | (uint32_t)punto.loop[trk_index(t)].beats << 4 | (uint32_t)t->p[P_SLEN] << 18 | (uint32_t)t->pattern << 25;
+#endif
     return (uint32_t)t->p[P_RECQ] | (uint32_t)t->p[P_SSWING] << 4 |
         (uint32_t)song.g[G_SWING] << 11 | (uint32_t)t->p[P_SLEN] << 18 | (uint32_t)t->pattern << 25;
 }
@@ -718,6 +747,9 @@ static int recording_note(track_t *t, uint32_t note, uint32_t vel, uint32_t step
     recording_insert(t, free);
     memset(&recording_run[free], 0, sizeof recording_run[free]);
     recording_flags[free] = 13;
+#if MELODEE_PUNTO
+    if (punto.quant && actual && !recording_on(t, r, period)) recording_flags[free] |= PT_FL_NEXT;
+#endif
     recording_live_add(free);
     t->step[step].flags |= SF_RECORDED;
     recording_tracks |= (uint8_t)(1u << trk_index(t));
@@ -851,7 +883,21 @@ static void recording_fire(track_t *t, uint32_t i, uint32_t period, uint32_t lat
     recorded_note_t *r = &recording[i];
     if (recording_flags[i] & 4u) return;
     recording_flags[i] |= 4u;
+#if MELODEE_PUNTO
+    int again = (recording_flags[i] & PT_FL_NEXT) != 0;
+    recording_flags[i] &= (uint8_t)~PT_FL_NEXT;
+#endif
     if ((recording_flags[i] & 1u) || (((seq_hush | punto.cut | punto.hand) >> trk_index(t)) & 1u)) return;   /* (an edit waiting: seq.c) */
+#if MELODEE_PUNTO
+    if (again && !recording_due[i]) return;
+    if (punto.quant)                             /* the same note twice in one place is heard once, for as long as the longer */
+        for (uint32_t j = recording_next[i]; j < RECORD_MAX && recording_due[j] == recording_due[i]; j = recording_next[j]) {
+            if (recorded_note(&recording[j]) != recorded_note(r) || recording[j].pitch != r->pitch || punto_drift[j] != punto_drift[i] ||
+                (recording_flags[j] & (1u | 4u | PT_FL_NEXT)) || !recording_active(t, j)) continue;
+            if (recording_gate(&recording[j], period) > recording_gate(r, period)) return;
+            recording_flags[j] |= 4u;
+        }
+#endif
     uint32_t chance = step_chance(&t->step[recording_view(t, r)]);
     if (chance < 100u && rng() % 100u >= chance) return;
     uint32_t gate = recording_gate(r, period), note = recorded_note(r);

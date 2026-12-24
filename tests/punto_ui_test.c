@@ -104,11 +104,13 @@ int main(int argc, char **argv)
     for (uint32_t k = 0; k < 41u; k++) led_pos[k] = (uint8_t)((k / 4u) << 3 | (1u + k % 4u));       /* (the host's key map is empty) */
     p_tap(B_GLO); p_turn(EN_K4, -5);
     bad += pcheck("GLO: KNOB 4 the tempo", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
-    p_turn(EN_K1, 1); int glo = punto.lights == PL_ON && leds(0) == 27 && leds(1) == 14; shot("1b_luci"); p_turn(EN_K1, -9); glo &= punto.lights == PL_OFF && !leds(0) && !leds(1);
+    p_tap(B_GLO); p_turn(EN_K3, 1); int glo = punto.lights == PL_ON && leds(0) == 27 && leds(1) == 14; shot("1b_luci"); p_turn(EN_K3, -9); glo &= punto.lights == PL_OFF && !leds(0) && !leds(1);
     p_tap(B_ENV); fm1_in.notes = 1; p_frame(); glo &= !leds(0) && !leds(1); fm1_in.notes = 0; p_tap(B_ENV);
-    p_turn(EN_K1, 1); glo &= punto.lights == PL_ACTIVE && leds(0) == 27 && leds(1) == 1 && led_on(B_GLO); p_tap(B_ENV); glo &= leds(1) == 2 && led_on(B_ENV); p_tap(B_ENV); glo &= leds(1) == 1;
+    p_turn(EN_K3, 1); glo &= punto.lights == PL_ACTIVE && leds(0) == 27 && leds(1) == 1 && led_on(B_GLO); p_tap(B_ENV); glo &= leds(1) == 2 && led_on(B_ENV); p_tap(B_ENV); glo &= leds(1) == 1;
     for (uint32_t c = 0; c < FM1_NCOL; c++) glo &= !fm1_led_dim[0][c] && !fm1_led_dim[1][c] && !fm1_led_dim[2][c];
     bad += pcheck("LIGHTS: OFF none, ACTIVE the keyboard and what is on, ON all; never half lit", glo);
+    p_tap(B_GLO); p_tap(B_HOME); p_tap(B_GLO);
+    p_turn(EN_K1, 1); shot("1a_quant"); glo &= punto_ui_page() == PU_GLO && punto.quant == PQ_16; p_turn(EN_K1, 2); shot("1a_terzine"); glo &= punto.quant == PQ_16T; p_turn(EN_K1, 9); glo &= punto.quant == PQ_8T; p_turn(EN_K1, -9); glo &= punto.quant == PQ_OFF && punto.lights == PL_ACTIVE;
     p_turn(EN_K2, 9); p_turn(EN_K3, 3); shot("1b_glo"); glo &= punto.swing > 0 && punto_key == 3;
     p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
     p_turn(EN_K2, -90); punto_key = 0; punto.lights = PL_ACTIVE; glo &= !punto.swing;
@@ -119,7 +121,7 @@ int main(int argc, char **argv)
         if (n && 228 - w < (n - 1) * 7) { names = 0; printf("  page %u: %d px of names\n", p, w); }
     }
     bad += pcheck("the knobs' names: room between them on every page", names);
-    bad += pcheck("GLO: KNOB 1 the lights, KNOB 2 the swing, KNOB 3 the key", glo);
+    bad += pcheck("GLO: KNOB 1 QUANT, KNOB 2 the swing, KNOB 3 the key", glo);
     song.g[G_BPM] = 120;
     p_tap(B_SEQ); p_turn(EN_K4, -5);
     bad += pcheck(".. and no longer SEQ's", song.g[G_BPM] == 120);
@@ -422,7 +424,11 @@ int main(int argc, char **argv)
     }
     toys &= song.g[G_BPM] == bpm && punto.loop[0].len == len && punto.lcm == lcm && trk[KLEK].p[P_LEVEL] == klek;
     for (uint32_t x = 100; x < 240; x++) toys &= at_px(x, 194) == PU_LOW;       /* (a secret: no dots) */
-    p_tap(B_GLO); p_tap(B_GLO); p_turn(EN_K2, -9); toys &= !punto.toy; p_turn(EN_K2, 1); toys &= punto.toy == 1; for (uint32_t t = 0; t < PUNTO_TOYS; t++) toys &= 86 + text_w(TY_LB, PU_TOY[t]) < 176; p_turn(EN_K2, -1); shot("s9_gioco");
+    p_tap(B_GLO); p_tap(B_GLO); p_turn(EN_K2, -9); toys &= !punto.toy; p_turn(EN_K2, 1); toys &= punto.toy == 1; 
+    for (uint32_t t = 0; t < PUNTO_TOYS; t++) toys &= PU_LOOK_X[1] + text_w(TY_LB, PU_TOY[t]) + 5 < PU_LOOK_X[2];
+    for (uint32_t t = 0; t < PUNTO_THEMES; t++) toys &= PU_LOOK_X[0] + text_w(TY_LB, PU_THEME[t].name) + 5 < PU_LOOK_X[1];
+    for (uint32_t t = 0; t < 3; t++) toys &= PU_LOOK_X[2] + text_w(TY_LB, PU_LIGHTS[t]) < 238;
+    punto.toy = 1; shot("s8_look");  p_turn(EN_K2, -1); shot("s9_gioco");
     bad += pcheck("HOME again, KNOB 4: each toy moves, comes to rest, keeps to its place, and changes nothing else", toys);
     p_tap(B_GLO); shot("t0_crediti"); int cred = punto_ui_page() == PU_CRED && pu.cred_max > 1000; p_turn(EN_K1, 3); shot("t1_crediti"); cred &= pu.cred == 78;
     p_turn(EN_K1, 500); shot("t2_crediti"); cred &= pu.cred == pu.cred_max && punto_key == 0 && !punto.theme;
@@ -442,9 +448,13 @@ int main(int argc, char **argv)
             fm1_in.notes = host_notes = 0; p_run(1200); p_frame();
         }
         for (uint32_t k = 0; k < 4; k++) for (uint32_t c = 0; c < 4; c++) trk[song.sel].p[P_E1 + c] = 60;
-        uint32_t base = view_hash(); seen &= base == view_hash();
         for (uint32_t k = 0; k < 4; k++) {
-            trk[song.sel].p[P_E1 + k] = 95; int other = view_hash() != base; trk[song.sel].p[P_E1 + k] = 60;
+            int other = 0;                       /* (they move: at one instant two may look the same) */
+            for (uint32_t a = 0; a < 4 && !other; a++) {
+                if (a) p_run(130);
+                uint32_t base = view_hash(); seen &= base == view_hash();
+                trk[song.sel].p[P_E1 + k] = 95; other = view_hash() != base; trk[song.sel].p[P_E1 + k] = 60;
+            }
             if (!other) printf("  %s: knob %u changes nothing\n", H1S[q].name, k + 1); seen &= other;
         }
         p_tap(B_HOME);

@@ -23,6 +23,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
     midi_in_source[at] = 1; midi_in_ms[at] = fm1_ms; midi_in_time[at] = MIDI_TIME_NOW();
     mi_w++;
 }
+static uint64_t quanted;
 static void always(void)                         /* true between any two blocks */
 {
     uint32_t k, busy = 0, m = 0;
@@ -37,6 +38,23 @@ static void always(void)                         /* true between any two blocks 
         if ((uint32_t)l->beats * l->bars != (uint32_t)t->p[P_SLEN]) fail("beats and bars are not the length");
         m = punto_meet(m, punto_ticks(t));
         if (song.playing && !punto.starting && punto.lcm && punto_pos(t) != punto.at % punto_ticks(t) * PT_TICK + punto.frac) fail("a loop is not where the common clock is");
+    }
+    /* every note where QUANT says, in order, and none that is past was missed (unless the loop or the grid changed on the way) */
+    static uint32_t key0[NLOOP], pos0[NLOOP], fair[NLOOP];
+    for (k = 0; k < NLOOP; k++) {
+        const track_t *t = &trk[k]; uint32_t key = recording_key(t), pos = punto_pos(t), unit = punto_unit(t), last = 0, from;
+        if (!song.playing || punto.starting || punto.loop[k].state < PT_REC || key != key0[k]) { fair[k] = 0; key0[k] = key; pos0[k] = pos; continue; }
+        from = pos0[k]; pos0[k] = pos;
+        if (pos < from) { fair[k] = 1; continue; }
+        if (recording_schedule[k].period != unit || recording_schedule[k].key != key) continue;
+        for (uint32_t i = recording_head[recording_owner(t)]; i < RECORD_MAX; i = recording_next[i]) {
+            if (recording_due[i] < last) fail("the notes are out of order");
+            last = recording_due[i];
+            if (!recording_active(t, i)) continue;
+            quanted += punto.quant != 0;
+            if (last != recording_on(t, &recording[i], unit)) fail("a note is not where QUANT says");
+            if (fair[k] && last > from && last <= pos && !(recording_flags[i] & 4u)) fail("a note was missed");
+        }
     }
     static uint8_t rec[NLOOP];
     for (k = 0; k < NLOOP; k++) { takes += rec[k] == PT_REC && punto.loop[k].state >= PT_PLAY; rec[k] = punto.loop[k].state; }
@@ -89,6 +107,7 @@ static void gesture(void)
     static const uint8_t B[] = {B_REC, B_REC, B_REC, B_PLAY, B_HOME, B_SEQ, B_GLO, B_EDIT, B_FX, B_ARP, B_SCL, B_ENV, B_LFO, B_OCTDN, B_OCTUP, B_SAVE};
     static const char *const BN[] = {"REC", "REC", "REC", "PLAY", "HOME", "SEQ", "GLO", "EDIT", "FX", "ARP", "SEL", "ENV", "LFO", "OCT-", "OCT+", "SAVE"};
     uint32_t r = rnd(100), k;
+    if (!rnd(25)) { punto.quant = (uint8_t)rnd(PQ_N); snprintf(what, sizeof what, "QUANT %u", punto.quant); return; }
     if (!rnd(12)) { pu.page = PU_SONG; pu.fx_lock = 0; host_pressed |= 1u << panel.btn[B_SAVE]; snprintf(what, sizeof what, "SAVE on the SONG page"); if (rnd(2)) host_enc[panel.enc[EN_K1]] = (int32_t)rnd(5) - 2; return; }
     if (r < 34u) {
         k = rnd(NELEM(B));

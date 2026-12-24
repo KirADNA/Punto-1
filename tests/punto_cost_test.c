@@ -58,10 +58,17 @@ int main(void)
             uint32_t was = psong.cur; uint64_t c = cost();
             if (psong.cur != was) { if (c > swap) swap = c; } else { sum += c; n++; if (!i) start = c; else if (c > top) top = c; }
         }
+        uint64_t turn = 0;                       /* QUANT turned while they play */
+        psong.on = 0;
+        for (uint32_t q = 1; q < 60u; q++) {
+            punto.quant = (uint8_t)(q * 2u % PQ_N);
+            for (uint32_t i = 0; i < 37u; i++) { uint64_t c = cost(); if (c > turn) turn = c; }
+        }
+        punto.quant = PQ_OFF;
         seq_stop(); int32_t o[2 * CTL]; mix_block(o, CTL);
         /* another block begins for what a start costs, and a copy keeps the interrupts off for no longer than that takes */
-        int ok = !own || (!r && swap <= start + start / 4u && top <= start + start / 4u && copy < 600000u);
-        printf("punto cost: %3u notes a loop: a block %6llu, the start %7llu, later at most %7llu, the song goes on %7llu, a copy %8llu %s\n", EACH[e], sum / n, start, top, swap, copy, ok ? "ok" : "FAIL");
+        int ok = !own || (!r && swap <= start + start / 4u && top <= start + start / 4u && turn <= start + start / 4u && copy < 600000u);
+        printf("punto cost: %3u notes a loop: a block %6llu, the start %7llu, later at most %7llu, the song goes on %7llu, a copy %8llu, QUANT turned %7llu %s\n", EACH[e], sum / n, start, top, swap, copy, turn, ok ? "ok" : "FAIL");
         bad += !ok;
     }
     return bad;

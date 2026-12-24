@@ -55,7 +55,7 @@ static void mantra_change(uint32_t k)            /* one more thing in loop k */
         for (i = recording_head[recording_owner(t)]; i < RECORD_MAX; i = recording_next[i]) {
             if (i == a) { after = 1; continue; }
             if (!recording_active(t, i) || (punto_drift[i] != 0) != (int)again || recorded_note(&recording[i]) == recorded_note(&recording[a]) ||
-                punto_note_pos(t, i) == punto_note_pos(t, a)) continue;
+                recording_due[i] == recording_due[a]) continue;
             b = i;
             if (after) break;
         }

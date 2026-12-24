@@ -173,7 +173,7 @@ static void punto_align(track_t *t)              /* the playhead where the loops
     recording_schedule[trk_index(t)].period = 0;
     for (uint32_t i = recording_head[recording_owner(t)]; i < RECORD_MAX; i = recording_next[i]) {
         recording_flags[i] &= (uint8_t)~4u;      /* (4: heard this time round) */
-        if (punto_note_pos(t, i) <= pos) recording_flags[i] |= 4u;
+        if ((recording_active(t, i) ? recording_on(t, &recording[i], unit) : punto_note_pos(t, i)) <= pos) recording_flags[i] |= 4u;
     }
 }
 
