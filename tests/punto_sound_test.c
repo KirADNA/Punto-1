@@ -41,11 +41,22 @@ static void reset(uint32_t engine)
     for (uint32_t i = 0; i < 200; i++) mix_block(o, CTL);
     npcm = 0;
 }
+/* most tests want a loop of one pass: REC again as soon as it has gone round (0: nobody presses it) */
+static int one_pass = 1;
+static void close_pass(void)
+{
+    static uint8_t was_[NLOOP];
+    for (uint32_t k = 0; k < NLOOP; k++) {
+        if (one_pass && was_[k] == PT_REC && punto.loop[k].state == PT_DUB) punto_disarm(k);
+        was_[k] = punto.loop[k].state;
+    }
+}
 static void run(double s)
 {
     for (uint32_t k = 0; k < (uint32_t)(s * FS); k += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
+        close_pass();
         for (uint32_t i = 0; i < CTL && npcm < NELEM(pcm); i++) pcm[npcm++] = (float)o[2 * i];
     }
 }
@@ -555,9 +566,27 @@ static int test_load(void)
     bad += check("three engines, Klek, all effects and a performance effect: memory for all", held && !failed && !resource_failures && !punch_memory_failed);
     return bad;
 }
+static int32_t click_at(uint32_t master, uint32_t down)          /* its loudest sample */
+{
+    int32_t o[2 * CTL], most = 0;
+    song.master_q12 = master; click_req = (uint8_t)(down ? 2 : 1);
+    for (uint32_t b = 0; b < 200u; b++) {
+        memset(o, 0, sizeof o); click_render(o, CTL);
+        for (uint32_t i = 0; i < 2u * CTL; i++) { int32_t v = o[i] < 0 ? -o[i] : o[i]; if (v > most) most = v; }
+    }
+    return most;
+}
+static int test_click(void)
+{
+    uint32_t was = song.master_q12;
+    int32_t half = click_at(2048, 1), full = click_at(4096, 1), low = click_at(512, 1), none = click_at(0, 1), beat = click_at(2048, 0);
+    song.master_q12 = was;
+    printf("punto sound: the click's peak: MASTER full %d, half %d, low %d, zero %d\n", full, half, low, none);
+    return check("the click follows MASTER, down to nothing; the first beat louder", full > half * 19 / 10 && full < half * 21 / 10 && low * 4 > half * 8 / 10 && low * 4 < half * 11 / 10 && !none && half > 1000 && beat < half);
+}
 int main(void)
 {
-    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_scales() + test_free() + test_load();
+    int bad = test_click() + test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_scales() + test_free() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }

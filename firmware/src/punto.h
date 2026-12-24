@@ -7,7 +7,8 @@
 #define NLOOP 3u                         /* loop k is track k */
 #define KLEK NLOOP                       /* the drummer's track (punto_klek.c) */
 enum { PT_EMPTY, PT_COUNT, PT_WAIT, PT_REC, PT_PLAY, PT_DUB };   /* COUNT: from stopped; WAIT: for a place among the others */
-enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL };
+enum { PTQ_NONE, PTQ_REC, PTQ_PLAY, PTQ_CLEAR, PTQ_CLEAR_ALL, PTQ_STOP };    /* STOP: no longer recording, if it was */
+enum { PL_OFF, PL_ACTIVE, PL_ON };                                             /* the lights */
 #define PT_COUNT_BEATS 4u
 #define PT_TICK (MIDI_BEAT_UNITS / 4u)   /* a sixteenth, clock units: every loop's length is a whole number of them */
 typedef struct {
@@ -26,13 +27,12 @@ static struct {
     volatile uint32_t at, lcm;           /* sixteenths since the loops last started together, and from Punto to Punto */
     volatile uint8_t cut, klek;          /* bit a track: silent (Taglio, or not back from it yet); Klek plays */
     volatile uint8_t hand;               /* bit a track: silent because its player plays it by hand */
-    uint8_t grace;                       /* sixteenths in which a key does not silence its loop */
     uint32_t keys[NLOOP + 1u][4];        /* the keys down at the last block */
     volatile uint8_t storto, turn;       /* STORTO asked for, and in force from the bar's start: how far his groups have moved, 0: as they are */
     volatile uint8_t mantra, drift;      /* MANTRA is on; bit a loop: it is not as recorded now (punto_mantra.c) */
     uint8_t rounds;                      /* .. Punti since the loops were last as recorded */
     volatile uint8_t swing;              /* 0..100: every other sixteenth later, 100 by two fifths of one (punto_swing) */
-    volatile uint8_t lights;             /* how much the keys and buttons glow, 0..2 */
+    volatile uint8_t lights;             /* PL_* */
     uint8_t theme, toy;                  /* the screen's colours, SEQ's toy (punto_draw.c) */
     uint32_t swung;                      /* what punto_swing has left over */
     volatile uint8_t klekiness;          /* 0..100 */
@@ -40,7 +40,7 @@ static struct {
     volatile uint32_t arp_mask;          /* the Taglio's button in fm1_in.buttons, from the UI (0: none yet) */
     volatile uint32_t sel_mask;          /* .. and SEL: what the selected loop plays is a quarter tone higher */
     uint32_t frac;                       /* .. and clock units into this one */
-} punto = {.klekiness = 50, .lights = 1, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
+} punto = {.klekiness = 50, .lights = PL_ACTIVE, .loop = {{0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}, {0, 8, 1, 1, 8}}};
 /* the song's blocks (punto_song.c) */
 #define NBLOCK 8u
 #define PB_NONE 0xFFu

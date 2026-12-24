@@ -164,7 +164,7 @@ static void punto_hand(void)                     /* once a block: who has begun 
         }
         if (k == KLEK && punto.struck) punto.struck = 0, down = 1;
         if (!on) punto.hand &= (uint8_t)~(1u << k);
-        else if (down && !punto.grace && !((punto.hand >> k) & 1u)) {
+        else if (down && !((punto.hand >> k) & 1u)) {
             if (k < NLOOP) punto_silence(k);     /* (a drum just rings out) */
             punto.hand |= (uint8_t)(1u << k);
         }

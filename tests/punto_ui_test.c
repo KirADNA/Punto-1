@@ -8,9 +8,19 @@
 
 static const char *shots;
 static int pcheck(const char *what, int ok) { printf("punto ui: %-80s %s\n", what, ok ? "ok" : "FAIL"); return ok ? 0 : 1; }
+/* most tests want a loop of one pass: REC again as soon as it has gone round (0: nobody presses it) */
+static int one_pass = 1;
+static void close_pass(void)
+{
+    static uint8_t was_[NLOOP];
+    for (uint32_t k = 0; k < NLOOP; k++) {
+        if (one_pass && was_[k] == PT_REC && punto.loop[k].state == PT_DUB) punto_disarm(k);
+        was_[k] = punto.loop[k].state;
+    }
+}
 static void p_run(uint32_t ms)
 {
-    for (uint32_t s = 0; s < ms * (FS / 1000u); s += CTL) { int32_t o[2 * CTL]; mix_block(o, CTL); }
+    for (uint32_t s = 0; s < ms * (FS / 1000u); s += CTL) { int32_t o[2 * CTL]; mix_block(o, CTL); close_pass(); }
     fm1_ms += ms;
 }
 static void p_frame(void) { punto_ui_input(); p_run(3); punto_ui_input(); punto_ui_leds(); punto_ui_draw(); }
@@ -21,6 +31,13 @@ static void p_turn(uint32_t role, int32_t n) { host_enc[panel.enc[role]] = n * p
 static void p_play(uint32_t k, uint32_t on, uint32_t gap)
 {
     fm1_in.notes = host_notes = 1u << k; p_run(on); fm1_in.notes = 0; p_run(gap); p_frame();
+}
+static int led_on(uint32_t b) { return led_get(fm1_led, panel.btn[b]) != 0; }
+static uint32_t leds(int buttons)                /* how many are lit */
+{
+    uint32_t n = 0;
+    if (buttons) for (uint32_t b = 0; b < NB; b++) n += led_on(b); else for (uint32_t k = 0; k < 27u; k++) n += led_get(fm1_led, 14u + k) != 0;
+    return n;
 }
 static uint32_t lit(void) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += host_screen[i] != 0; return n; }
 static uint32_t colored(uint16_t want) { uint32_t n = 0; for (uint32_t i = 0; i < 240u * 240u; i++) n += swap16(host_screen[i]) == want; return n; }
@@ -84,12 +101,17 @@ int main(int argc, char **argv)
     p_turn(EN_K1, -4); p_turn(EN_K2, -2); p_turn(EN_K3, 1);
     bad += pcheck("HOME: KNOB 1..3 the loops' volumes", trk[0].p[P_LEVEL] == 100 && trk[1].p[P_LEVEL] == 102 && trk[2].p[P_LEVEL] == 105 &&
                   punto.loop[0].len == 8);
+    for (uint32_t k = 0; k < 41u; k++) led_pos[k] = (uint8_t)((k / 4u) << 3 | (1u + k % 4u));       /* (the host's key map is empty) */
     p_tap(B_GLO); p_turn(EN_K4, -5);
     bad += pcheck("GLO: KNOB 4 the tempo", song.g[G_BPM] == 115 && trk[0].p[P_LEVEL] == 100);
-    p_turn(EN_K1, 1); int glo = punto.lights == 2 && fm1_led_dim_mask[1] == 1; p_turn(EN_K1, -9); glo &= !punto.lights && fm1_led_dim_mask[1] == 7;
+    p_turn(EN_K1, 1); int glo = punto.lights == PL_ON && leds(0) == 27 && leds(1) == 14; shot("1b_luci"); p_turn(EN_K1, -9); glo &= punto.lights == PL_OFF && !leds(0) && !leds(1);
+    p_tap(B_ENV); fm1_in.notes = 1; p_frame(); glo &= !leds(0) && !leds(1); fm1_in.notes = 0; p_tap(B_ENV);
+    p_turn(EN_K1, 1); glo &= punto.lights == PL_ACTIVE && leds(0) == 27 && leds(1) == 1 && led_on(B_GLO); p_tap(B_ENV); glo &= leds(1) == 2 && led_on(B_ENV); p_tap(B_ENV); glo &= leds(1) == 1;
+    for (uint32_t c = 0; c < FM1_NCOL; c++) glo &= !fm1_led_dim[0][c] && !fm1_led_dim[1][c] && !fm1_led_dim[2][c];
+    bad += pcheck("LIGHTS: OFF none, ACTIVE the keyboard and what is on, ON all; never half lit", glo);
     p_turn(EN_K2, 9); p_turn(EN_K3, 3); shot("1b_glo"); glo &= punto.swing > 0 && punto_key == 3;
     p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
-    p_turn(EN_K2, -90); punto_key = 0; punto.lights = 1; glo &= !punto.swing;
+    p_turn(EN_K2, -90); punto_key = 0; punto.lights = PL_ACTIVE; glo &= !punto.swing;
     int names = 1;
     for (uint32_t p = 0; p < 8u + H1_SYNTHS; p++) {
         int32_t w = 0, n = 0;
@@ -532,6 +554,28 @@ int main(int argc, char **argv)
     bad += pcheck("while adding notes: one launched waits for REC, a new one is refused", so);
     p_tap(B_HOME); song.sel = 1; p_run(1500); p_tap(B_REC); p_run(100); p_frame(); int cnt = punto.loop[1].state == PT_COUNT || punto.loop[1].state == PT_DUB || punto.loop[1].state == PT_REC; p_tap(B_PLAY); p_run(100); p_frame(); so = cnt && punto_busy() == NLOOP; if (song.playing) p_tap(B_PLAY); p_run(60); p_frame(); so &= !song.playing; song.sel = 0;
     bad += pcheck("PLAY during a take's count or a take: that ends, as before", so);
+    /* a take until REC, or another page */
+    one_pass = 0; punto.req = PTQ_CLEAR_ALL; p_run(100); song.sel = 0; psong.on = 0; p_tap(B_HOME); p_run(1600); p_frame(); if (pu.page != PU_HOME) p_tap(B_HOME);
+    #define TAKE() (punto.req = PTQ_CLEAR_ALL, p_run(100), punto.loop[0].len = 4, punto.loop[0].div = punto.loop[0].bars = 1, song.g[G_BPM] = 120, p_tap(B_REC), p_run(2300), p_frame(), punto.loop[0].state == PT_REC)
+    #define TAKING() (punto.loop[0].state == PT_REC || punto.loop[0].state == PT_DUB)
+    so = TAKE(); p_run(6000); p_frame(); so &= punto.loop[0].state == PT_DUB && red_blinks(0xF800) && led_on(B_REC); shot("z8_ancora_rec"); p_tap(B_REC); p_run(20); so &= punto.loop[0].state == PT_PLAY && song.playing; p_run(300); p_frame(); so &= !led_on(B_REC);
+    bad += pcheck("REC: it records on after the first pass, until REC again", so);
+    static const uint8_t TO[] = {B_SEQ, B_GLO, B_EDIT, B_FX, B_SAVE, B_HOME}; so = 1;
+    for (uint32_t q = 0; q < NELEM(TO); q++) for (uint32_t late = 0; late < 2u; late++) {
+        pu.page = TO[q] == B_HOME ? PU_SEQ : PU_HOME; pu.fx_lock = 0; p_frame(); p_run(20); so &= TAKE(); if (late) { p_run(3000); p_frame(); so &= punto.loop[0].state == PT_DUB; }
+        p_tap(TO[q]); p_run(20); p_frame(); so &= punto.loop[0].state == PT_PLAY && !song.rec && song.playing; if (!so) { printf("  page button %u, late %u: state %d\n", q, late, punto.loop[0].state); break; }
+    }
+    pu.fx_lock = 0; pu.page = PU_SEQ; p_frame(); p_run(20);
+    bad += pcheck(".. or another page, in the first pass or later", so);
+    so = TAKE(); p_tap(B_SEQ); p_turn(EN_K4, 1); p_tap(B_ENV); p_tap(B_ENV); p_tap(B_LFO); p_run(3000); so &= TAKING(); p_tap(B_PLAY); p_run(20); so &= !song.playing && punto.loop[0].state == PT_PLAY; punto.storto = 0;
+    p_tap(B_HOME); p_tap(B_SEQ); p_tap(B_PLAY); p_run(200); so &= punto.loop[0].state == PT_PLAY && song.playing && !song.rec; punto.req = PTQ_CLEAR_ALL; p_run(50); p_tap(B_REC); p_run(300); p_tap(B_HOME); p_run(50); so &= punto.loop[0].state == PT_COUNT;
+    bad += pcheck(".. the same page's button, Mantra, Storto do not end it; pages never start one, nor stop the count", so); one_pass = 1; punto.req = PTQ_CLEAR_ALL; p_run(100);
+    /* EDIT: whose sound it is, where the time was */
+    static uint16_t row[4][240 * 32]; so = 1; pu.page = PU_HOME; p_frame(); uint16_t home[240 * 32]; memcpy(home, &host_screen[240 * 32], sizeof home);
+    for (uint32_t q = 0; q < 4u; q++) { song.sel = (uint8_t)q; pu.page = PU_EDIT; p_run(60); p_frame(); memcpy(row[q], &host_screen[240 * 32], sizeof row[q]); shot(q == 0 ? "z9_edit_bass" : q == 1 ? "z9_edit_lead" : q == 2 ? "z9_edit_spec" : "z9_edit_klek");
+        so &= memcmp(row[q], home, sizeof home) != 0; for (uint32_t p = 0; p < q; p++) so &= memcmp(row[q], row[p], sizeof row[q]) != 0; pu.page = PU_EDIT2; p_run(60); p_frame(); so &= !memcmp(row[q], &host_screen[240 * 32], sizeof row[q]); }
+    song.sel = 0; pu.page = PU_HOME; p_frame(); so &= !memcmp(home, &host_screen[240 * 32], sizeof home);
+    bad += pcheck("EDIT: the track's number and name in place of its time, on each of its pages; elsewhere the time", so);
     /* the top line: SONG's note, the letter, then SEL ENV LFO ARP; all on, nothing touches */
     p_tap(B_HOME); punto.mantra = 1; punto.storto = 1; psong.on = 1; psong.cur = 0; p_press(B_SCL); fm1_in.buttons |= 1u << panel.btn[B_ARP]; pu.say = 0; pu.kk = 1; pu.kk_ms = fm1_ms; punto.klekiness = 100; p_frame(); shot("z7_icone");
     int gaps = 0, run = 0, clean = 1; for (uint32_t x = 0; x < 240; x++) { int k = 0; for (uint32_t y = 2; y < 25; y++) k |= at_px(x, y) != PU_BG; if (x < 118) { if (k) { gaps += run >= 2; run = 0; } else run++; } if (x == 116 || x == 117) clean &= !k; if (shots) putchar(k ? '#' : '.'); } if (shots) puts("");

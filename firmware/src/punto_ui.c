@@ -3,7 +3,8 @@
  * Melodee's UI in the main loop; only its maintenance screens (boot work, the UBOOT countdown) are still Melodee's.
  *   SELECT  the track the keys and the buttons below belong to: loop 1, 2, 3 or Klek. While adding notes it ends that; a first take holds it
  *   ALGORITHM  Klekiness, 0..100         PRESETS  the selected track's sound (punto_sounds.h)
- *   REC     an empty loop: record one pass; then add notes, on / off; held 1.5 s: clear the loop, 5 s: all of them.
+ *   REC     record, pass after pass, until REC again or another page; an empty loop's first pass is as long as was
+ *           chosen, and the notes of the next ones are added. Held 1.5 s: clear the loop, 5 s: all of them.
  *           A red dot blinks while recording; on Klek: "NO REC"
  *   PLAY    start (on the press) / stop (on the release), all the loops; held 0.6 s: SONG on, off (punto_song.c), and
  *           what plays goes on
@@ -21,7 +22,7 @@
  *           KNOB 1 the loop's scale, while it is empty: every key is its next note (punto_scale)
  *           KNOB 2 the selected loop's beats a bar (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
  *           (only while the loop is empty). At the top right: how often the Punto comes, or would with this loop
- *   GLO     KNOB 1 how much the keys and buttons glow, 1..3, KNOB 2 the swing, KNOB 3 the key, semitones up or down for
+ *   GLO     KNOB 1 the lights: OFF, ACTIVE (the keyboard, and the buttons that are doing something), ON (all of them), KNOB 2 the swing, KNOB 3 the key, semitones up or down for
  *           the loops and the keyboard, KNOB 4 the tempo
  *           GLO again: KNOB 1 the theme, KNOB 2 the toy; again: the credits
  *           held 0.6 s: what is left in the battery, and the page stays the one it was
@@ -32,7 +33,7 @@
  * EDIT's pages show the sound in place of the tracks (punto_draw.c).
  * The screen, from the top: SONG and the block that plays, what is on (the quarter tone, Mantra, Storto, Taglio: in the
  * order of their buttons) and, for a moment, what was just
- * done, turned or chosen; the selected track's time and what it does, the Punto coming, the four tracks, the four knobs */
+ * done, turned or chosen; the selected track's time (in EDIT its number and name) and what it does, the Punto coming, the four tracks, the four knobs */
 /* not inlined into the main loop: its frame lies under the longest calls there are (tools/stack_budget.py) */
 #define PU_APART __attribute__((noinline))
 /* the theme's colours (punto_theme) */
@@ -45,7 +46,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_OFF pc.off                             /* an icon that is off */
 #define PU_RED 0xF800u
 #ifndef PUNTO_VERSION
-#define PUNTO_VERSION "v0.4"
+#define PUNTO_VERSION "v0.4.1"
 #endif
 #define PU_HOLD_MS 1500u
 #define PU_ALL_MS 5000u
@@ -67,6 +68,7 @@ static struct {
     uint8_t fx_down, fx_lock;                    /* FX is down, 2: and has been used; the keys stay effects */
     uint32_t top, top_text, line;                /* what the icons' and the Punto's lines show: drawn when it changes; 0: anew */
     uint8_t force, page, taken;                  /* PU_*; taken: Melodee's screen was up */
+    uint8_t was_page;                            /* the one on the screen, FX included, at the last look */
     uint8_t save_down;                           /* SAVE is down, 2: and has done it */
     uint8_t glo_down, glo_page, glo_lock;        /* GLO is down, 2: and shows the battery; the page and FX lock it found */
     uint8_t play_down;                           /* PLAY is down, 2: and has started, 3: and has switched SONG */
@@ -85,6 +87,7 @@ static struct {
 #include "punto_save.c"
 #include "punto_draw.c"
 static int punto_ui_melodee(void) { return boot_work.state || ui.uboot; }
+static const char *const PU_LIGHTS[] = {"OFF", "ACTIVE", "ON"};       /* PL_* */
 static const char *const PU_BEAT[] = {"1/4", "1/8", "1/16"};
 static int punto_ui_bars_free(void)              /* the selected loop's bars can be chosen now */
 {
@@ -302,7 +305,7 @@ static PU_APART void punto_ui_input(void)
     } else if (page == PU_HOME || page == PU_PLAY) {
         for (k = 0; k < (page == PU_HOME ? NPART : KLEK); k++) punto_ui_knob(EN_K1 + k, s[EN_K1 + k], &trk[k].p[P_LEVEL], &TP[P_LEVEL]);
     } else if (page == PU_GLO) {
-        if (s[EN_K1]) punto.lights = (uint8_t)clamp((int32_t)punto.lights + s[EN_K1], 0, 2);
+        if (s[EN_K1]) punto.lights = (uint8_t)clamp((int32_t)punto.lights + s[EN_K1], PL_OFF, PL_ON);
         if (s[EN_K2]) punto.swing = (uint8_t)clamp((int32_t)punto.swing + accel(EN_K2, s[EN_K2], 100), 0, 100);
         if (s[EN_K3]) punto_key = (int8_t)clamp((int32_t)punto_key + s[EN_K3], -12, 12);
         punto_ui_knob(EN_K4, s[EN_K4], &song.g[G_BPM], &GP[G_BPM]);
@@ -395,6 +398,10 @@ static PU_APART void punto_ui_input(void)
     if ((pressed >> panel.btn[B_LFO]) & 1u) {
         punto_ui_storto();
     }
+    if (pu.was_page != punto_ui_page()) {        /* another page: the take ends, as with REC */
+        pu.was_page = (uint8_t)punto_ui_page();
+        if (!punto.req) punto.req = PTQ_STOP;
+    }
     if (recording_full || pattern_full) { recording_full = pattern_full = 0; pu.say = "MEMORY FULL"; pu.say_ms = fm1_ms; }   /* (a note played was not kept) */
     if (fm1_ms - pu.say_ms >= PU_SAY_MS) pu.say = 0;
     both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
@@ -411,13 +418,11 @@ static PU_APART void punto_ui_leds(void)
 {
     static const uint8_t USED[] = {B_REC, B_PLAY, B_OCTDN, B_OCTUP, B_HOME, B_SEQ, B_GLO, B_ARP, B_EDIT, B_FX, B_SCL, B_SAVE, B_LFO, B_ENV};
     static const uint8_t LED[] = {B_HOME, B_SEQ, B_GLO, B_GLO, B_HOME, B_SAVE, B_EDIT, B_EDIT, B_EDIT, B_FX, B_GLO};
-    static const uint8_t GLOW[3] = {7, 3, 1};    /* 1/8, 1/4, 1/2 of the light */
     static uint8_t ready;
-    uint8_t nl[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
+    uint8_t nl[FM1_NCOL] = {0}, dark[FM1_NCOL] = {0};       /* lit; blinking, and now dark */
     uint32_t k, st = punto_ui_state(), blink = (fm1_ms / 250u) & 1u;
     int32_t o = *octave_control();
     if (!ready) { led_pos_init(); ready = 1; }
-    for (k = 0; k < NELEM(USED); k++) led_put(nb, panel.btn[USED[k]], 1);
     led_put(nl, panel.btn[B_REC], st == PT_REC || st == PT_DUB || (pu.deny && (fm1_ms / 100u) & 1u) || ((st == PT_COUNT || st == PT_WAIT) && blink));
     led_put(nl, panel.btn[B_ARP], punto_held() || (punto.cut && blink));
     led_put(nl, panel.btn[B_SCL], punto_sel(song.sel));
@@ -428,18 +433,15 @@ static PU_APART void punto_ui_leds(void)
     led_put(nl, panel.btn[B_PLAY], song.playing != 0);
     led_put(nl, panel.btn[B_OCTDN], o < 0);
     led_put(nl, panel.btn[B_OCTUP], o > 0);
-    for (k = 0; k < 27u; k++) {
-        led_put(nl, 14u + k, (int)((fm1_in.notes >> k) & 1u));
-        led_put(nb, 14u + k, 1);
-    }
-    fm1_led_dim_mask[0] = 0;
-    fm1_led_dim_mask[1] = GLOW[punto.lights];
-    fm1_led_dim_mask[2] = 0;
-    for (k = 0; k < FM1_NCOL; k++) {
-        fm1_led_dim[0][k] = nl[k];
-        fm1_led_dim[1][k] = nb[k];
-        fm1_led_dim[2][k] = 0;
-        fm1_led[k] = nl[k];
+    for (k = 0; k < 27u; k++) led_put(nl, 14u + k, 1);
+    led_put(dark, panel.btn[B_REC], ((st == PT_COUNT || st == PT_WAIT) && !blink) || (pu.deny && !((fm1_ms / 100u) & 1u)));
+    led_put(dark, panel.btn[B_ARP], punto.cut && !punto_held() && !blink);
+    led_put(dark, panel.btn[B_ENV], !punto.mantra && song.playing && punto.drift && !blink);
+    led_put(dark, panel.btn[B_LFO], song.playing && punto.storto != punto.turn && !blink);
+    if (punto.lights == PL_ON) for (k = 0; k < NELEM(USED); k++) led_put(nl, panel.btn[USED[k]], !led_get(dark, panel.btn[USED[k]]));
+    for (k = 0; k < FM1_NCOL; k++) {             /* one brightness, all of it */
+        fm1_led_dim[0][k] = fm1_led_dim[1][k] = fm1_led_dim[2][k] = 0;
+        fm1_led[k] = punto.lights == PL_OFF ? 0u : nl[k];
     }
 }
 
@@ -816,13 +818,16 @@ static void punto_ui_top(uint32_t page, uint32_t count, uint32_t secs)
     }
     cv_blit(0, 0);
 }
-/* the selected track's time, and what it is doing: always these two, always here */
-static void punto_ui_time(uint32_t st, uint32_t count)
+/* the selected track's time, or in EDIT its number and name, and what it is doing: always these two, always here */
+static void punto_ui_time(uint32_t page, uint32_t st, uint32_t count)
 {
     uint32_t sel = song.sel, i, w, rec = st == PT_REC || st == PT_DUB;
     char b[24], c[12];
     const char *right = c;
-    if (sel == KLEK) punto_ui_groups(b, song.playing ? punto.turn : punto.storto);
+    if (page >= PU_CHAR && page <= PU_EDIT2) {
+        b[0] = sel == KLEK ? 'K' : (char)('1' + sel); b[1] = ' ';
+        str_cpy(b + 2, PU_LABEL[PU_HOME][sel], sizeof b - 2u);
+    } else if (sel == KLEK) punto_ui_groups(b, song.playing ? punto.turn : punto.storto);
     else {
         const ploop_t *l = &punto.loop[sel];
         i = st == PT_EMPTY ? punto_fit(sel) : l->bars;
@@ -856,7 +861,7 @@ static void punto_ui_frame(void)
         /* an empty loop: with it as it is set, before it is recorded */
         uint32_t secs = punto_first() < NLOOP || (page == PU_SEQ && !klek) ? punto_ui_every(klek ? punto_first() : sel) : 0u;
         punto_ui_top(page, count, secs);
-        punto_ui_time(st, count);
+        punto_ui_time(page, st, count);
         if (!punto_ui_map(page)) punto_ui_line(page == PU_SEQ ? 0u : secs);
         if (page == PU_FX) pview.shown = 0;
         else if (page >= PU_CHAR) punto_view(page);
@@ -873,7 +878,7 @@ static void punto_ui_frame(void)
     else if (page == PU_HOME || page == PU_PLAY)
         for (k = 0; k <= KLEK; k++) fmt_int(v[k], trk[k].p[P_LEVEL]);
     else if (page == PU_GLO) {
-        fmt_int(v[0], punto.lights + 1);
+        str_cpy(v[0], PU_LIGHTS[punto.lights % 3u], 8);
         fmt_int(v[1], punto.swing);
         if (punto_key > 0) v[2][0] = '+';
         fmt_int(v[2] + (punto_key > 0), punto_key);

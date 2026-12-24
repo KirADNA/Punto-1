@@ -3,8 +3,8 @@
  *
  * A loop's length is set beforehand: so many beats (1..NSTEP) of 1/4, 1/8 or 1/16. REC on an empty loop records one
  * pass from the loop's zero, whether or not anything is played: silence at either end is part of the loop. At its end
- * the take closes by itself. REC on a closed loop adds notes at once, until REC. Notes are Melodee's recorded notes,
- * each at the time it was played.
+ * the loop goes round and what is played is added (DUB), until REC. REC on a loop that plays adds notes at once, until
+ * REC. Notes are Melodee's recorded notes, each at the time it was played.
  *
  * The Punto is where all the loops start together. They always come back to it: punto.at counts from the last one, and
  * every loop is at punto.at modulo its own length. So that this stays true, a new loop begins where a start of its own
@@ -121,7 +121,6 @@ static void punto_tick(uint32_t n)
     while (punto.frac >= PT_TICK) {
         punto.frac -= PT_TICK;
         punto.at = punto.at + 1u;
-        if (punto.grace) punto.grace--;
         if (punto.lcm && punto.at >= punto.lcm) {
             punto.at = 0;
             beat_pos = punto.frac; beat_n = 0;   /* the click counts from here */
@@ -164,7 +163,11 @@ static uint32_t punto_soon(uint32_t k)           /* sixteenths from now to where
 static void punto_align(track_t *t)              /* the playhead where the loops' common clock says; stopped too: a master's Continue goes on from there */
 {
     uint32_t unit = punto_unit(t), pos = punto.at % punto_ticks(t) * PT_TICK + punto.frac;
-    if (t->seq_pos >= 0x7FFFFFFFu || pos == punto_pos(t)) return;
+    if (t->seq_pos >= 0x7FFFFFFFu) {             /* about to begin: from its last step, which may be another one now */
+        t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
+        return;
+    }
+    if (pos == punto_pos(t)) return;
     t->seq_idx = (uint16_t)(pos / unit);
     t->seq_pos = pos % unit;
     recording_schedule[trk_index(t)].period = 0;
@@ -258,6 +261,10 @@ static void punto_request(uint32_t k, uint32_t req)
     ploop_t *l = &punto.loop[k];
     track_t *t = &trk[k];
     uint32_t st = l->state;
+    if (req == PTQ_STOP) {
+        if (st == PT_REC || st == PT_DUB) punto_disarm(k);
+        return;
+    }
     if (req == PTQ_CLEAR || st == PT_COUNT || st == PT_WAIT) {   /* (any button before the start: never mind) */
         if (punto_lead() < NLOOP && punto_lead() != k) l->bars = 1;     /* (they were not chosen) */
         punto_wipe(k);
@@ -326,8 +333,7 @@ static void punto_block(void)
             pos = punto_pos(t);
             if (pos < punto.last) {              /* round once: closed */
                 punto_seam(t);
-                punto_disarm(k);
-                punto.grace = 2;                 /* (the player going round into it: let it be heard) */
+                l->state = PT_DUB;               /* (the recorder stays as it is: nothing held or struck here is lost) */
             } else if (!song.playing)            /* stopped from outside: what there is */
                 punto_disarm(k);
             punto.last = pos;

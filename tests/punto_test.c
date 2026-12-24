@@ -19,10 +19,21 @@ static double heard_at[512];
 static uint8_t was[RECORD_MAX];
 static uint32_t was_left[RECORD_MAX];
 
+/* most tests want a loop of one pass: REC again as soon as it has gone round (0: nobody presses it) */
+static int one_pass = 1;
+static void close_pass(void)
+{
+    static uint8_t was_[NLOOP];
+    for (uint32_t k = 0; k < NLOOP; k++) {
+        if (one_pass && was_[k] == PT_REC && punto.loop[k].state == PT_DUB) punto_disarm(k);
+        was_[k] = punto.loop[k].state;
+    }
+}
 static void block(void)
 {
     int32_t o[2 * CTL];
     mix_block(o, CTL);
+    close_pass();
     if (song.playing) now8 += (double)CTL * song.g[G_BPM] * (1u << punto.loop[0].div) / (60.0 * FS);
     for (uint32_t i = 0; i < RECORD_MAX; i++) {      /* a recorded note starts: sounding, with a new end */
         uint32_t s = (uint32_t)recording_sounding(i), left = s ? recording_run[i].left : 0u;
@@ -608,6 +619,11 @@ static int test_song(void)
     recording_reindex(); uint32_t much = alive();
     ok = much == 700 && had < 60 && punto_song_add(1, 1) == 1 && alive() == much && psong.n == 4;
     bad += check("a copy there is no room for: refused, and nothing is left of it", ok);
+    /* opened while stopped, then made longer, then a master's Continue: from its zero with the others */
+    (void)punto_song_open(2); ok = psong.cur == 2; (void)punto_song_open(0); for (uint32_t i = 0; i < 9; i++) block(); punto.loop[0].len = 9; block(); ok &= !song.playing && trk[0].p[P_SLEN] == 9;
+    song.playing = 1; for (uint32_t i = 0; i < 9000; i++) { block(); ok &= together(); }
+    seq_stop(); for (uint32_t i = 0; i < 20; i++) block(); punto.loop[0].len = 7; block(); (void)punto_song_open(2); song.sel = 0;
+    bad += check("a block opened, a loop's beats changed, a master's Continue: all together", ok);
     /* a master starts an empty block: it has no Punto to wait for, the one launched begins at a quarter */
     ok = punto_song_open(3) && !punto.lcm; seq_start(); for (uint32_t i = 0; i < 700; i++) block(); psong.next = 0; ok &= song.playing && psong.cur == 3;
     for (uint32_t i = 0; i < 4000 && psong.cur; i++) block(); ok &= psong.cur == 0 && punto.lcm == 14; for (uint32_t i = 0; i < 4000; i++) { block(); ok &= together(); }
@@ -761,8 +777,16 @@ static int test_hand(void)
     bad += check("stop: nobody stays silent", !punto.hand);
     song.sel = 2; request(PTQ_CLEAR_ALL); block();
     bad += check("clear all: three empty loops, stopped", !punto.lcm && !song.playing && punto_first() == NLOOP);
-    riff(120, 4, 1, 0, 4); fresh(120, 4, 1); zero(); key(60, 0.02, 0.5); until(4.02); input_on(&trk[0], 60, 100); until(4.3); input_off(&trk[0], 60);
-    bad += check("going round into a loop that has just closed does not silence it", !punto.hand && punto.loop[0].state == PT_PLAY);
+    /* a take goes on, pass after pass, until it is ended */
+    one_pass = 0; riff(120, 4, 1, 0, 4); fresh(120, 4, 1); zero(); key(60, 0.02, 0.5); input_on(&trk[0], 64, 100); until(3.6);
+    until(4.3); input_off(&trk[0], 64); int on_ = punto.loop[0].state == PT_DUB && rec_on(&trk[0]) && !punto.hand;
+    key(62, 9.02, 9.3); key(65, 18.02, 18.3); until(23.5); on_ &= punto.loop[0].state == PT_DUB && notes_kept() == 4 && trk[0].p[P_SLEN] == 4 && punto.lcm == 8 && together();
+    bad += check("a take goes on past its first pass: what is played in each is added, a note held across the end too", on_);
+    request(PTQ_STOP); on_ = punto.loop[0].state == PT_PLAY && !song.rec && song.playing; request(PTQ_STOP); on_ &= punto.loop[0].state == PT_PLAY && !song.rec;
+    until(23.9); heard_n = 0; until(27.9); on_ &= heard_of(60, 60) == 1 && heard_of(62, 62) == 1 && heard_of(64, 64) == 1 && heard_of(65, 65) == 1;
+    bad += check("ended from another page: it plays on, and that never starts a take", on_);
+    request(PTQ_CLEAR); request(PTQ_STOP); on_ = punto.loop[0].state == PT_EMPTY; request(PTQ_REC); request(PTQ_STOP); on_ &= punto.loop[0].state == PT_COUNT; request(PTQ_CLEAR);
+    bad += check(".. nor touches the count to one", on_); one_pass = 1;
     return bad;
 }
 static uint32_t hits(uint32_t kk)                /* Klek's hits in 16 rounds of 7/8 */

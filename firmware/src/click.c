@@ -25,6 +25,9 @@ static __attribute__((noinline)) void click_render(int32_t *out, uint32_t n)
         clk.k = down ? CLICK_K_DOWN : CLICK_K_BEAT;
         clk.env = 32767;
         clk.g = (int32_t)((settings_click_level > 100u ? 100u : settings_click_level) * CLICK_GAIN_FULL / 100u) >> (down ? 0 : 1);
+#if MELODEE_PUNTO
+        clk.g = clk.g * (int32_t)song.master_q12 >> 11;    /* (it follows MASTER: half way up it is as loud as in Melodee) */
+#endif
                                                     /* Q12: the downbeat x1, a beat x0.5 (-6 dB) */
         click_req = 0;
     }

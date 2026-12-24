@@ -39,7 +39,7 @@ static void always(void)                         /* true between any two blocks 
         if (song.playing && !punto.starting && punto.lcm && punto_pos(t) != punto.at % punto_ticks(t) * PT_TICK + punto.frac) fail("a loop is not where the common clock is");
     }
     static uint8_t rec[NLOOP];
-    for (k = 0; k < NLOOP; k++) { takes += rec[k] == PT_REC && punto.loop[k].state == PT_PLAY; rec[k] = punto.loop[k].state; }
+    for (k = 0; k < NLOOP; k++) { takes += rec[k] == PT_REC && punto.loop[k].state >= PT_PLAY; rec[k] = punto.loop[k].state; }
     full += punto.loop[0].state >= PT_PLAY && punto.loop[1].state >= PT_PLAY && punto.loop[2].state >= PT_PLAY;
     for (k = 0; k < NLOOP; k++) if (trk[k].pattern != psong.cur) fail("a loop from another block");
     if (trk[KLEK].pattern || !psong.n || psong.n > NBLOCK || psong.cur >= psong.n || (psong.next != PB_NONE && psong.next >= psong.n)) fail("no such block");

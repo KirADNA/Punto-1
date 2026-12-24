@@ -47,7 +47,7 @@ class Melodee extends AudioWorkletProcessor {
     if (out[1]) out[1].set(new Float32Array(this.mem.buffer, ex.web_out_r(), n));
     if (currentTime - this.last >= 1 / 30) {
       this.last = currentTime;
-      const msg = { type: "frame", ms: ex.web_now(), keys: ex.web_led_keys() >>> 0, buttons: ex.web_led_buttons() >>> 0, glow: 1 / (ex.web_glow() + 1) };
+      const msg = { type: "frame", ms: ex.web_now(), keys: ex.web_led_keys() >>> 0, buttons: ex.web_led_buttons() >>> 0 };
       const gen = ex.web_fb_gen(), transfer = [];
       if (gen !== this.sentFb) {
         this.sentFb = gen;
