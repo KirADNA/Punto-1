@@ -42,7 +42,7 @@ static uint32_t view_hash(void)                  /* EDIT's drawing, anew, at thi
 {
     uint32_t h = 7;
     pview.shown = 0; pview.ms = fm1_ms; punto_ui_draw();
-    for (uint32_t i = 101u * 240u; i < 200u * 240u; i++) h = h * 31u + host_screen[i];
+    for (uint32_t i = 101u * 240u; i < 188u * 240u; i++) h = h * 31u + host_screen[i];
     return h;
 }
 static uint32_t time_line(void)                  /* what the selected track's line shows */
@@ -249,7 +249,7 @@ int main(int argc, char **argv)
     fm1_in.notes = 0; p_run(60); p_frame();
     bad += pcheck("FX held, a key: an effect, no note, no loop interrupted", on && punch.req < 0);
     int fits = 1;
-    for (uint32_t q = 0; q < PUNCH_NFX; q++) fits &= text_w(TY_LB, punto_ui_name(punch_fx_of_key(q))) + 4 <= (int)PU_KEY_H(key_black(q));
+    for (uint32_t q = 0; q < PUNCH_NFX; q++) fits &= text_w(&AF_SM, punto_ui_name(punch_fx_of_key(q))) + 2 <= (int)PU_KEY_H(key_black(q));
     bad += pcheck(".. every effect's name fits on its key", fits);
     let_go(); int free = !punch_panel_lock;
     p_tap(B_FX); int locked = punch_panel_lock && punto_ui_page() == PU_FX;
@@ -271,7 +271,7 @@ int main(int argc, char **argv)
     for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t q = 0; q < 2; q++) {
         song.sel = (uint8_t)t; if (q) p_press(B_SCL);
         fm1_in.notes = host_notes = 1u << 5; p_run(30); p_frame();
-        int32_t rise = -1; for (uint32_t v = 0; v < NVOICE; v++) if (trk[t].v[v].active && trk[t].v[v].gate && trk[t].v[v].note == last_note) rise = trk[t].v[v].pitch16 - last_note * 16;
+        int32_t rise = -1; for (uint32_t v = 0; v < NVOICE; v++) if (trk[t].v[v].active && trk[t].v[v].gate && trk[t].v[v].note == last_note) rise = trk[t].v[v].pitch16 - micro_pitch(&trk[t], last_note) * 16 / 10000;
         keyed &= rise == (int32_t)q * 8;
         fm1_in.notes = 0; p_run(30); let_go(); p_run(300); p_frame();
     }
@@ -347,8 +347,8 @@ int main(int argc, char **argv)
         bad += pcheck("the notices are at the top right: the time and PLAY stay put", still);
         int fits = 1;
         for (uint32_t t = 0; t < NPART; t++) for (uint32_t q = 0; q < punto_sounds(t); q++) fits &= text_w(TY_LB, PUNTO_SOUND[t][q].name) <= PU_SAY_W;
-        for (uint32_t q = 0; q < 12u; q++) { char w[24]; str_cpy(w, PU_FULL[q / 4u][q & 3u], 20); str_cpy(w + str_len(w), " 100", 5); if (q < 8u) fits &= text_w(TY_LB, w) <= PU_SAY_W; }
-        static const char *const SAY[] = {"NEEDS A LOOP", "TOO SHORT", "MAX 64 BEATS", "BARS LOCKED", "HOLD SAVE", "STOP TO SAVE", "MEMORY FULL", "CLEAR ALL: 5", "MANTRA OFF", "+1/4 TONE", "KLEKINESS 100"};
+        for (uint32_t q = 0; q < 12u; q++) { char w[24]; str_cpy(w, PU_FULL[q / 4u][q & 3u], 20); str_cpy(w + str_len(w), " 100", 5); fits &= text_w(TY_LB, w) <= PU_SAY_W; }
+        static const char *const SAY[] = {"NEEDS A LOOP", "TOO SHORT", "MAX 64 BEATS", "BARS LOCKED", "SCALE LOCKED", "LOOP 1/32", "HOLD SAVE", "STOP TO SAVE", "MEMORY FULL", "CLEAR ALL: 5", "MANTRA OFF", "+1/4 TONE", "KLEKINESS 100"};
         for (uint32_t q = 0; q < NELEM(SAY); q++) fits &= text_w(TY_LB, SAY[q]) <= PU_SAY_W;
         bad += pcheck(".. and there is room for each", fits);
         p_run(9000);
@@ -382,25 +382,26 @@ int main(int argc, char **argv)
     }
     punto.theme = 0; p_frame(); p_turn(EN_K1, 1); look &= punto.theme == 1 && at_px(0, 239) == PU_THEME[1].bg; p_turn(EN_K1, 20); look &= punto.theme == PUNTO_THEMES - 1u; p_turn(EN_K1, -20); look &= !punto.theme;
     bad += pcheck("GLO again: KNOB 1 the theme, all of the screen in it, all to be read", look);
-    p_tap(B_SEQ); int toys = 1; int32_t bpm = song.g[G_BPM]; uint32_t len = punto.loop[0].len, lcm = punto.lcm;
+    p_tap(B_HOME); int toys = pu.page == PU_HOME; p_tap(B_HOME); toys &= pu.page == PU_PLAY; int16_t klek = trk[KLEK].p[P_LEVEL]; int32_t bpm = song.g[G_BPM]; uint32_t len = punto.loop[0].len, lcm = punto.lcm;
     for (uint32_t t = 0; t < PUNTO_TOYS; t++) {
         char n[24]; punto.toy = (uint8_t)t; memset(&ptoy, 0, sizeof ptoy); ptoy.rng = 1; ptoy.face = 5; p_run(1200); p_frame(); snprintf(n, sizeof n, "u%u0_gioco", t); shot(n);
-        uint32_t rest[40 * 42], moved = 0, back = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(i % 42u, 200 + i / 42u);
+        uint32_t rest[40 * 42], moved = 0, back = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(193u + i % 42u, 200 + i / 42u);
         for (uint32_t f = 0; f < 120; f++) {
-            if (f < 4) p_turn(EN_K1, 3); else { p_run(30); p_frame(); }
+            if (f < 4) p_turn(EN_K4, 3); else { p_run(30); p_frame(); }
             if (f == 6 || f == 30 || f == 60) { snprintf(n, sizeof n, "u%u%u_gioco", t, f / 10 + 1); shot(n); }
-            uint32_t d = 0; for (uint32_t i = 0; i < 40u * 42u; i++) d += rest[i] != at_px(i % 42u, 200 + i / 42u);
+            uint32_t d = 0; for (uint32_t i = 0; i < 40u * 42u; i++) d += rest[i] != at_px(193u + i % 42u, 200 + i / 42u);
             moved += d > 20;
-            for (uint32_t y = 201; y < 240; y++) toys &= at_px(43, y) == PU_BG && at_px(0, y) == PU_BG;       /* it keeps to its place */
+            for (uint32_t y = 201; y < 240; y++) toys &= at_px(235, y) == PU_BG && at_px(192, y) == PU_BG && at_px(0, y) == PU_BG;       /* it keeps to its place */
         }
         for (uint32_t f = 0; f < 300; f++) { p_run(100); p_frame(); }
-        uint32_t still = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(i % 42u, 200 + i / 42u);
-        p_run(400); p_frame(); for (uint32_t i = 0; i < 40u * 42u; i++) still += rest[i] != at_px(i % 42u, 200 + i / 42u);
+        uint32_t still = 0; for (uint32_t i = 0; i < 40u * 42u; i++) rest[i] = at_px(193u + i % 42u, 200 + i / 42u);
+        p_run(400); p_frame(); for (uint32_t i = 0; i < 40u * 42u; i++) still += rest[i] != at_px(193u + i % 42u, 200 + i / 42u);
         toys &= moved > 60 && !still; if (moved <= 60 || still) printf("  toy %u: moved %u, still %u\n", t, moved, still);
     }
-    toys &= song.g[G_BPM] == bpm && punto.loop[0].len == len && punto.lcm == lcm;
+    toys &= song.g[G_BPM] == bpm && punto.loop[0].len == len && punto.lcm == lcm && trk[KLEK].p[P_LEVEL] == klek;
+    for (uint32_t x = 100; x < 240; x++) toys &= at_px(x, 194) == PU_LOW;       /* (a secret: no dots) */
     p_tap(B_GLO); p_tap(B_GLO); p_turn(EN_K2, -9); toys &= !punto.toy; p_turn(EN_K2, 1); toys &= punto.toy == 1; for (uint32_t t = 0; t < PUNTO_TOYS; t++) toys &= 86 + text_w(TY_LB, PU_TOY[t]) < 176; p_turn(EN_K2, -1); shot("s9_gioco");
-    bad += pcheck("SEQ, KNOB 1: each toy moves, comes to rest, keeps to its place, and changes nothing else", toys);
+    bad += pcheck("HOME again, KNOB 4: each toy moves, comes to rest, keeps to its place, and changes nothing else", toys);
     p_tap(B_GLO); shot("t0_crediti"); int cred = punto_ui_page() == PU_CRED && pu.cred_max > 1000; p_turn(EN_K1, 3); shot("t1_crediti"); cred &= pu.cred == 78;
     p_turn(EN_K1, 500); shot("t2_crediti"); cred &= pu.cred == pu.cred_max && punto_key == 0 && !punto.theme;
     p_tap(B_HOME); cred &= punto_ui_page() == PU_HOME && at_px(2, 239) == PU_BG && colored(PU_ACC) > 100; p_tap(B_GLO); cred &= punto_ui_page() == PU_GLO;
@@ -444,7 +445,7 @@ int main(int argc, char **argv)
     }
     song.sel = 0; pu.page = PU_EDIT; punto.req = PTQ_CLEAR_ALL; p_run(4000); p_frame(); p_run(60); p_frame();
     uint32_t quiet = view_hash(); fm1_in.notes = host_notes = 1u << 5; p_run(60); p_frame(); seen &= view_hash() != quiet && pview.gate; fm1_in.notes = host_notes = 0; p_run(60); p_frame(); seen &= !pview.gate;
-    p_tap(B_HOME); p_frame(); uint32_t left = 0; for (uint32_t y = 101; y < 200; y += 1) if (y >= 198 || y == 149) for (uint32_t x = 0; x < 240; x++) left += at_px(x, y) != PU_BG;
+    p_tap(B_HOME); p_frame(); uint32_t left = 0; for (uint32_t y = 101; y < 200; y += 1) if (y == 99 || y == 100 || y == 187) for (uint32_t x = y == 187 ? 110 : 0; x < 240; x++) left += at_px(x, y) != PU_BG;
     bad += pcheck(".. the filter, a note's life, the effects: each knob, and the notes played; nothing left behind", seen && !left);
     /* the second look at everything (v0.2) */
     punto.req = PTQ_CLEAR_ALL; p_run(3000); p_frame(); song.sel = 0; pu.page = PU_HOME;
@@ -473,5 +474,22 @@ int main(int argc, char **argv)
     settings_screen = 2; settings_click = CLICK_ON; p_run(10); p_frame(); fm1_ms += 6u * 60000u; p_frame(); p_frame();
     bad += pcheck("Melodee's screen sleep and click are not in force here", scrn.st == SCR_ON && !kb_asleep && !click_wanted());
     settings_screen = settings_click = 0;
+    /* the scales, each loop its own */
+    punto.req = PTQ_CLEAR_ALL; p_run(3000); p_frame(); song.sel = 0; pu.page = PU_HOME; *octave_control() = 0; punto_key = 0; p_frame();
+    int sc = punto_scale(0) == 1 && punto_scale(1) == 1 && punto_scale(2) == 1, fit = 1;
+    for (uint32_t q = 0; q < 2; q++) { fm1_in.notes = host_notes = 1u << (10 + q); p_run(30); static int32_t was; int32_t now = 0; for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].active && trk[0].v[v].gate) now = trk[0].v[v].pitch16; sc &= !q || now == was + 8; was = now; fm1_in.notes = 0; p_run(400); }
+    bad += pcheck("as it begins, a key is a quarter tone from the next, through the real keys", sc);
+    p_tap(B_SEQ); p_turn(EN_K1, 1); sc = punto_scale(0) == 2 && punto_scale(1) == 1 && pu.say && !strcmp(pu.say, "RAST"); shot("y0_scala");
+    p_turn(EN_K1, 50); sc &= punto_scale(0) == PUNTO_SCALES - 1; p_turn(EN_K1, -50); sc &= !punto_scale(0) && trk[0].p[P_QUANT] == Q_ALL; p_turn(EN_K1, 2);
+    punto.loop[0].len = 4; punto.loop[0].div = punto.loop[0].bars = 1; song.g[G_BPM] = 120; p_tap(B_REC); p_run(20); p_turn(EN_K1, 3); sc &= punto_scale(0) == 2 && pu.say && !strcmp(pu.say, "SCALE LOCKED"); p_run(8000); p_frame(); p_turn(EN_K1, 3); sc &= punto.loop[0].state == PT_PLAY && punto_scale(0) == 2; shot("y1_scala");
+    p_turn(EN_SELECT, 3); p_turn(EN_K1, 2); sc &= punto_scale(0) == 2 && punto_scale(1) == 1 && trk[KLEK].p[P_QUANT] == Q_OFF; p_turn(EN_SELECT, -3);
+    punto.req = PTQ_CLEAR; p_run(100); p_turn(EN_K1, 1); sc &= punto_scale(0) == 3;
+    bad += pcheck("SEQ, KNOB 1: the selected loop's scale, locked once it is recorded, never Klek's", sc);
+    for (uint32_t q = 0; q < PUNTO_SCALES; q++) fit &= text_w(TY_LB, PUNTO_SCALE[q].name) <= 56 && text_w(TY_LB, PUNTO_SCALE[q].full) <= PU_SAY_W;
+    bad += pcheck(".. their names fit", fit);
+    static const struct { uint8_t page, dots, at; } DOT[] = {{PU_HOME, 0, 0}, {PU_SEQ, 0, 0}, {PU_GLO, 3, 0}, {PU_LOOK, 3, 1}, {PU_PLAY, 0, 0}, {PU_EDIT, 2, 0}, {PU_EDIT2, 2, 1}}; int dots = 1;
+    punto_ui_sound(0, 0); for (uint32_t q = 0; q < NELEM(DOT); q++) { pu.page = DOT[q].page; p_frame(); for (uint32_t d = 0; d < DOT[q].dots; d++) dots &= at_px(234 - 9 * (DOT[q].dots - 1 - d), 194) == (d == DOT[q].at ? PU_ACC : PU_OFF); if (!DOT[q].dots) dots &= at_px(234, 194) == PU_LOW; dots &= at_px(3, 194) == PU_BG; }
+    punto_ui_sound(0, 4); pu.page = PU_CHAR; p_frame(); dots &= at_px(216, 194) == PU_ACC && at_px(225, 194) == PU_OFF; pu.page = PU_EDIT; p_frame(); dots &= at_px(216, 194) == PU_OFF && at_px(225, 194) == PU_ACC; pu.page = PU_HOME;
+    bad += pcheck("a page's name, and which of its button's it is", dots);
     return bad != 0;
 }

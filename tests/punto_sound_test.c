@@ -417,13 +417,13 @@ static int test_quarter(void)
     return bad;
 }
 /* and all the way: SEL and a key, recorded, heard again from the loop. A tone's place to the cent */
-static int fine(const float *y, uint32_t note)
+static int fine_at(const float *y, double note)          /* how far from it, cents */
 {
     double best = 0; int at = 0;
     for (int c = -40; c <= 110; c += 2) {
         double sum = 0;
         for (int h = 1; h <= 5; h++) {
-            double w = 2 * M_PI * 440 * pow(2, ((double)note - 69 + c / 100.0) / 12) * h / FS, k = 2 * cos(w), a = 0, b = 0;
+            double w = 2 * M_PI * 440 * pow(2, (note - 69 + c / 100.0) / 12) * h / FS, k = 2 * cos(w), a = 0, b = 0;
             for (uint32_t i = FS / 10; i < FS; i++) { double s = y[i] * (0.5 - 0.5 * cos(2 * M_PI * (i - FS / 10) / (FS * 0.9))) + k * a - b; b = a; a = s; }
             sum += a * a + b * b - k * a * b;
         }
@@ -431,6 +431,7 @@ static int fine(const float *y, uint32_t note)
     }
     return at;
 }
+static int fine(const float *y, uint32_t note) { return fine_at(y, note); }
 static int test_quarter_loop(void)
 {
     int good = 1, all = 0, least = 999, most = -999;
@@ -463,6 +464,50 @@ static int test_quarter_loop(void)
     punto.sel_mask = 0;
     snprintf(b, sizeof b, "SEL: recorded, the %d sounds come back %d to %d cents higher, the two that waver about so", all, least, most);
     return check(b, good);
+}
+/* the scales: by the keys, then from the loop, with KEY and SEL */
+static int test_scales(void)
+{
+    static const struct { uint8_t scale; int8_t deg; int16_t up; } S[] = {{1, 1, 50}, {1, 5, 250}, {2, 2, 350}, {6, 1, 150}, {7, 1, 231}, {8, 2, 474}, {9, 1, 146}, {9, 13, 1902}, {0, 3, 300}};
+    int good = 1, home = 1, worst = 0;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) for (uint32_t i = 0; i < NELEM(S); i++) {
+        const char *n = PUNTO_SOUND[t][k].name;
+        int was, off;
+        if (i > 1 && k % 3u) continue;           /* (a few of the sounds are enough for the others) */
+        if (!strcmp(n, "Busted Dusted") || !strcmp(n, "Static") || !strcmp(n, "Data Storm") || !strcmp(n, "Noise")) continue;
+        for (uint32_t q = 0; q < 2; q++) {
+            reset(ENGI_FM6); choose(t, k); song.sel = 0; punto_scale_set(0, S[i].scale); punto_key = -12;
+            memset(h1_more, 0, sizeof h1_more); for (uint32_t v = 0; v < NVOICE; v++) h1_more[0][v].rng = 1000;
+            memset(h1_part, 0, sizeof h1_part); h1_last[0] = 0; vage = 0; run(0.1);
+            uint32_t note = 60u + (q ? (uint32_t)S[i].deg : 0u);
+            npcm = 0; input_on(&trk[0], note, 100); run(1); input_off(&trk[0], note);
+            if (!q) was = fine_at(pcm, 48); else off = fine_at(pcm, 48 + S[i].up / 100.0) - was;
+        }
+        if (off < 0) off = -off;
+        if (off > worst) worst = off;
+        if (off > 8) { good = 0; printf("  %s, %s, degree %d: %d cents off\n", n, PUNTO_SCALE[S[i].scale].full, S[i].deg, off); }
+    }
+    punto_key = 0;
+    /* recorded in Sikah with SEL: the pitch of a voice from the loop is the one played */
+    for (uint32_t i = 0; i < PUNTO_SCALES; i++) {
+        int32_t live = -1, back = -2;
+        reset(ENGI_FM6); choose(0, 0); song.sel = 0; punto_scale_set(0, i); punto_key = 3;
+        punto.loop[0].len = 4; punto.loop[0].div = 1; punto.loop[0].bars = 1; punto.sel_mask = 1u << 3; punto.req = PTQ_REC;
+        for (uint32_t n = 0; n < 4 * FS && punto.loop[0].state != PT_REC; n += CTL) run((double)CTL / FS);
+        fm1_in.buttons = 1u << 3; input_on(&trk[0], 61, 100); fm1_in.buttons = 0; run(0.1);
+        for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].gate) live = trk[0].v[v].pitch16 * 65536 + trk[0].v[v].scale_fine;
+        run(0.2); input_off(&trk[0], 61);
+        for (uint32_t n = 0; n < 4 * FS && punto.loop[0].state != PT_PLAY; n += CTL) run((double)CTL / FS);
+        run(0.1); for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].gate) back = trk[0].v[v].pitch16 * 65536 + trk[0].v[v].scale_fine;
+        int32_t want = (int32_t)((6300 + (i ? MICRO_SCALE[PUNTO_SCALE[i].id - SCALE_LEGACY].pitch[1] / 100.0 : 100) + 50) * 16 / 100);
+        if (live != back || live / 65536 - want > 1 || live / 65536 - want < -1) { home = 0; printf("  %s: %d played, %d from the loop, want %d\n", PUNTO_SCALE[i].full, live / 65536, back / 65536, want); }
+        seq_stop(); run(0.05); punto_wipe(0);
+    }
+    punto_key = 0; punto.sel_mask = 0;
+    char b[100];
+    snprintf(b, sizeof b, "the scales: every sound on their steps, at most %d cents off", worst);
+    good = check(b, good);
+    return good + check(".. with SEL and KEY too, and from the loop as played", home);
 }
 static int test_free(void)                       /* every sound, its filter shut: once let go the voices are free again */
 {
@@ -512,7 +557,7 @@ static int test_load(void)
 }
 int main(void)
 {
-    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_free() + test_load();
+    int bad = test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_scales() + test_free() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }

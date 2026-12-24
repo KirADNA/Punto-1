@@ -360,7 +360,11 @@ static void glide_set(track_t *t, voice_t *v, int glide)
 static void voice_scale_pitch(const track_t *t, voice_t *v, uint32_t note)
 {
     if (micro_active(t)) {
-        int32_t pitch = clamp(micro_pitch(t, (int32_t)note), 0, 1270000);
+        int32_t pitch = micro_pitch(t, (int32_t)note);
+#if MELODEE_PUNTO
+        if ((uint32_t)(t - trk) < NPART - 1u) pitch += 5000 * punto_quarter[t - trk][note & 127u] + 10000 * punto_key;
+#endif
+        pitch = clamp(pitch, 0, 1270000);
         v->pitch16 = pitch * 16 / 10000;
         v->scale_fine = (pitch * 16 - v->pitch16 * 10000) * 2367 / 1600000;
     } else {

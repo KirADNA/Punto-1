@@ -65,8 +65,8 @@ static void run(uint32_t ms)
 static void same_screen(void)
 {
     static uint16_t was[240 * 240];
-    static const char *const PART[] = {"the icons' line", "the time", "the Punto's line", "the tracks", "the knobs"};
-    static const uint8_t FROM[] = {0, 32, 64, 101, 200};
+    static const char *const PART[] = {"the icons' line", "the time", "the Punto's line", "the tracks", "the page's name", "the knobs"};
+    static const uint8_t FROM[] = {0, 32, 64, 100, 188, 200};
     uint32_t i, n = 0, at = 0;
     if (pu.intro < 2u) return;
     if (pview.shown == punto_ui_page() + 1u) pview.shown = 0;       /* (EDIT's drawing: at this very moment too) */
@@ -77,7 +77,7 @@ static void same_screen(void)
     redraws++;
     for (i = 0; i < 240u * 240u; i++) if (was[i] != host_screen[i]) { if (!n++) at = i; }
     if (!n) return;
-    for (i = 4; at / 240u < FROM[i]; i--) ;
+    for (i = 5; at / 240u < FROM[i]; i--) ;
     fail(PART[i]);
     if (bad_n < 25u) printf("    %u pixels, the first at %u, %u\n", n, at % 240u, at / 240u);
 }

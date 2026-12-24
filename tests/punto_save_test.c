@@ -43,6 +43,7 @@ static void music(void)
     punto.loop[0].bars = 4; punto.loop[1].len = 13; punto.loop[1].div = 0;
     punto.loop[0].len = 7; punto.loop[2].len = 5; punto.loop[2].div = 2;
     for (uint32_t k = 0; k < NLOOP; k += 2) { punto_wipe(k); punto.loop[k].state = PT_PLAY; }
+    punto_scale_set(0, 6); punto_scale_set(1, 0); punto_scale_set(2, 9);
     punto.lead = 2; punto.storto = 1; punto.swing = 35; punto_key = -5; punto.lights = 2; punto.theme = 4; punto.toy = 3;
     for (uint32_t i = 0; i < 3; i++) {
         track_t *t = &trk[N[i][0]];
@@ -62,7 +63,7 @@ static int same(uint32_t bpm)
         if (k < 3) n[k]++;
         q += recording[i].pitch == (recorded_note(&recording[i]) != 48);
     }
-    return n[0] == 2 && !n[1] && n[2] == 1 && q == 3 && song.g[G_BPM] == (int16_t)bpm && punto.klekiness == 73 && punto.storto == 1 && punto.mantra == 1 && song.sel == 2 &&
+    return punto_scale(0) == 6 && punto_scale(1) == 0 && trk[1].p[P_QUANT] == Q_ALL && punto_scale(2) == 9 && trk[KLEK].p[P_QUANT] == Q_OFF && n[0] == 2 && !n[1] && n[2] == 1 && q == 3 && song.g[G_BPM] == (int16_t)bpm && punto.klekiness == 73 && punto.storto == 1 && punto.mantra == 1 && song.sel == 2 &&
         pu.sound[0] == 5 && pu.sound[1] == 2 && pu.sound[2] == 6 && pu.sound[KLEK] == 3 && trk[0].eng_req == ENGI_H1 && trk[0].p[P_E1] == 81 &&
         psnd.v[2][PS_REVERB] == 66 && psnd.v[1][PS_CUT] == 40 && psnd.v[1][PS_FUZZ] == 60 && psnd.m[PM_TIME] == 2 && psnd.trim[0] == PUNTO_SOUND[0][4].gain &&
         trk[1].p[P_LEVEL] == 77 && trk[KLEK].p[P_E7] == 44 && drum_patch[KLEK].c[D9_CH][2] == -34 &&
@@ -102,6 +103,9 @@ int main(void)
     for (int i = 0; i < 40; i++) { song.g[G_BPM] = (int16_t)(100 + i); whole &= !punto_save(); }
     off_and_on(); whole &= punto_load() && same(139);
     bad += scheck("forty saves: always the same slot, the last one", whole && punto_save_slot() == 1);
+    { uint32_t i = PV_N - 4u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
+    bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);
     { uint32_t i = 0; punto_save_put(&i, PV_VERSION + 1u); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); int newer = !punto_load(); for (uint32_t i = 0; i < RECORD_MAX; i++) newer &= !recording[i].vel || recorded_owner(&recording[i]) / NPAT >= NLOOP;
     bad += scheck("a save of another version: not loaded, and no notes left without a loop", newer);

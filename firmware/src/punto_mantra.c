@@ -33,7 +33,7 @@ static void mantra_home(uint32_t k)              /* loop k as it was recorded */
     for (uint32_t i = recording_head[recording_owner(&trk[k])]; i < RECORD_MAX; i = recording_next[i]) punto_drift[i] = 0;
     punto.drift &= (uint8_t)~(1u << k);
 }
-static uint16_t mantra_as(uint32_t i, int32_t up) /* what recorded note i is, up semitones */
+static uint16_t mantra_as(uint32_t i, int32_t up) /* what recorded note i is, up degrees (semitones, without a scale) */
 {
     return (uint16_t)(PD_ON | (recording[i].pitch > 0 ? PD_QUARTER : 0u) | (uint32_t)((int32_t)recorded_note(&recording[i]) + up));
 }
@@ -68,7 +68,7 @@ static void mantra_change(uint32_t k)            /* one more thing in loop k */
         punto_drift[a] = mantra_as(b, 0);
         punto_drift[b] = mantra_as(a, 0);
     } else {
-        int32_t note = (int32_t)recorded_note(&recording[a]), up = mantra_rand(2) ? 12 : -12;
+        int32_t note = (int32_t)recorded_note(&recording[a]), up = (int32_t)scale_note_period(t) * (mantra_rand(2) ? 1 : -1);
         if (punto_drift[a] == mantra_as(a, up)) up = -up;
         if (note + up < 0 || note + up > 127) up = -up;
         punto_drift[a] = mantra_as(a, up);

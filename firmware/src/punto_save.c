@@ -6,7 +6,8 @@
  * never uses, the drum voicing of the three loops' tracks: a byte of 0..127 a drum for the level, .. for the decay. */
 #define PV_NAME "PUNTO-1"
 #define PV_VERSION 7u
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 4u)
+#define PV_SCALES 85u                            /* after the rest, since v0.3: the loops' scales follow (Melodee's record has one for all) */
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
 {
@@ -62,6 +63,8 @@ static uint32_t punto_save(void)
         punto_save_put(&i, l->bars);
     }
     punto_save_put(&i, punto.lead);
+    punto_save_put(&i, PV_SCALES);
+    for (k = 0; k < NLOOP; k++) punto_save_put(&i, punto_scale(k));
     return project_save_as(slot, PV_NAME) ? 2u : 0u;
 }
 /* power-on, or a test: the saved music, stopped */
@@ -115,6 +118,10 @@ static int punto_load(void)
         l->state = closed ? PT_PLAY : PT_EMPTY;
     }
     punto.lead = (uint8_t)punto_save_get(&i, NLOOP);
+    trk[KLEK].p[P_QUANT] = Q_OFF;                /* (nor a scale for him) */
+    if (punto_save_get(&i, 127) == PV_SCALES)    /* (else as it was: semitones, and what is empty begins anew) */
+        for (k = 0; k < NLOOP; k++) punto_scale_set(k, punto_save_get(&i, PUNTO_SCALES - 1u));
+    else for (k = 0; k < NLOOP; k++) trk[k].p[P_QUANT] = Q_OFF;
     punto.at = punto.frac = 0;
     punto.cut = punto.hand = 0;
     punto_lcm();

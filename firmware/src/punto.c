@@ -19,6 +19,26 @@
  * silent, not lost. What a beat lasts cannot (the notes' places are fractions of it). */
 #define PT_FL_HELD 32u                   /* recording_flags: a held note set aside while the take is sealed */
 
+/* A loop's scale, one of Melodee's: every key is its next degree (QNT ALL). The recorded notes are degrees too, so the
+ * scale can only change while the loop is empty. A loop from before there were scales has QNT OFF: the twelve semitones. */
+static const struct { uint8_t id; const char *name, *full; } PUNTO_SCALE[] = {
+    {0, "12", "SEMITONES"}, {31, "24", "1/4 TONES"}, {64, "RAST", "RAST"}, {65, "BAYATI", "BAYATI"}, {66, "HIJAZ", "HIJAZ"},
+    {67, "SABA", "SABA"}, {69, "SIKAH", "SIKAH"}, {61, "PELOG", "PELOG"}, {60, "SLEND", "SLENDRO"}, {62, "BOHL", "BOHLEN-P."}};
+#define PUNTO_SCALES (sizeof PUNTO_SCALE / sizeof PUNTO_SCALE[0])
+#define PUNTO_SCALE_NEW 1u                       /* an empty loop's: quarter tones */
+static uint32_t punto_scale(uint32_t k)          /* loop k's place on the list */
+{
+    uint32_t i;
+    for (i = PUNTO_SCALES - 1u; i && (trk[k].p[P_QUANT] == Q_OFF || trk[k].p[P_SCALE] != PUNTO_SCALE[i].id); i--) ;
+    return i;
+}
+static void punto_scale_set(uint32_t k, uint32_t n)
+{
+    trk[k].p[P_ROOT] = trk[k].p[P_TRANS] = 0;
+    trk[k].p[P_SCALE] = PUNTO_SCALE[n].id;
+    trk[k].p[P_QUANT] = Q_ALL;
+}
+
 static uint32_t punto_unit(const track_t *t) { return seq_div_samples((uint32_t)t->p[P_SDIV]); }
 static uint32_t punto_pos(const track_t *t)      /* the playhead from the loop's zero, clock units */
 {

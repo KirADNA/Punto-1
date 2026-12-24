@@ -215,8 +215,14 @@ static PU_APART void punto_toy(void)
 
 /* EDIT: in place of the tracks, what its four knobs do to the selected sound, moving with the notes it plays.
  * All worked out as it is drawn: nothing is kept but when the last note began and ended */
+/* the small capitals: the page's name, the effects on their keys. In the application: Melodee's fonts are elsewhere */
+#pragma push_macro("MELODEE_RES")
+#undef MELODEE_RES
+#define MELODEE_RES
+#include "punto_font.h"
+#pragma pop_macro("MELODEE_RES")
 #define PU_VIEW_Y 101u
-#define PU_VIEW_H 99u
+#define PU_VIEW_H 87u
 #define PU_VIEW_MS 50u                           /* a drawing this often: most of it is sent anew, 32 ms of SPI */
 static struct { uint32_t age, on_ms, off_ms, ms; uint8_t gate, shown, part; float lava; } pview;     /* shown: 1 + the page */
 static float punto_turns(uint32_t period) { return (float)(fm1_ms % period) / (float)period; }     /* 0..1, round and round */
@@ -237,7 +243,7 @@ static float punto_fade(float a_second)          /* 1 as a note begins, then les
     uint32_t ms = fm1_ms - pview.on_ms;
     return ms > 8000u ? 0 : h1_exp2(-a_second * (float)ms * 0.001f);
 }
-static void punto_view_grid(int32_t i, int32_t j, float r, uint16_t c)     /* a dot of 24 x 9; small: only the place of one */
+static void punto_view_grid(int32_t i, int32_t j, float r, uint16_t c)     /* a dot of 24 x 8; small: only the place of one */
 {
     punto_dot(6.0f + (float)i * 9.9f, 4.5f + (float)j * 11.0f, r < 1.1f ? 1.1f : r, r <= 1.1f ? PU_OFF : c);
 }
@@ -250,15 +256,15 @@ static void punto_view_lava(const float *k)
     for (q = 0; q < n; q++) {
         float a = pview.lava * (0.056f + 0.08f * punto_dice(q)) + 0.334f * (float)q, h = 0.5f + 0.46f * h1_sin(a);
         b[q][0] = 120.0f + 90.0f * h1_sin(a * 0.63f + 0.27f * (float)q) * (0.4f + 0.6f * k[0]) - (h - 0.5f) * k[2] * 150.0f;
-        b[q][1] = 8.0f + h * 82.0f;
+        b[q][1] = 8.0f + h * 71.0f;
         b[q][2] = (24.0f - 11.0f * k[0]) * beat;
         b[q][2] *= b[q][2] * 1.25f;
     }
-    for (j = 0; j < 9; j++) {
+    for (j = 0; j < 8; j++) {
         y = 4.5f + (float)j * 11.0f;
         if (y + 6.0f < (float)cv_top || y - 6.0f > (float)(cv_top + cv_rows)) continue;
         for (i = 0; i < 24; i++) {
-            float v = k[3] * 1.5f * h1_exp2(-1.4427f * (94.0f - y) / (10.0f + k[3] * 26.0f)), r;
+            float v = k[3] * 1.5f * h1_exp2(-1.4427f * (83.0f - y) / (10.0f + k[3] * 26.0f)), r;
             x = 6.0f + (float)i * 9.9f;
             for (q = 0; q < n; q++) v += b[q][2] / ((x - b[q][0]) * (x - b[q][0]) + (y - b[q][1]) * (y - b[q][1]) + 60.0f);
             r = (v - 0.45f) * 5.2f;
@@ -277,8 +283,8 @@ static float punto_view_ink_y(float x, const float *k)
     s = h1_sat(u / (0.04f + 0.9f * k[0]));
     s = 1.0f - (1.0f - s) * (1.0f - s);
     y = (float)N[i] + ((float)N[i + 1] - (float)N[i]) * s;
-    y = 86.0f - y * 0.70f + h1_sin(x * 7.32f - punto_turns(691)) * k[1] * k[1] * 12.0f * h1_sat(u * 3.0f);
-    return y > 88.0f ? 88.0f : y < 9.0f ? 9.0f : y;
+    y = 76.0f - y * 0.60f + h1_sin(x * 7.32f - punto_turns(691)) * k[1] * k[1] * 12.0f * h1_sat(u * 3.0f);
+    return y > 77.0f ? 77.0f : y < 9.0f ? 9.0f : y;
 }
 static void punto_view_ink(const float *k)
 {
@@ -309,19 +315,19 @@ static void punto_view_urchin(const float *k)
             float u = (float)q / (float)m;
             d = 13.0f + u * len;
             j = k[2] * k[2] * 9.0f * u;
-            y = 48.0f + s * (d > 46.0f ? 46.0f : d) + j * (punto_dice(i * 31u + q * 7u + fm1_ms / 70u) - 0.5f);
+            y = 43.0f + s * (d > 40.0f ? 40.0f : d) + j * (punto_dice(i * 31u + q * 7u + fm1_ms / 70u) - 0.5f);
             punto_dot(120.0f + c * d * 1.1f + j * (punto_dice(i * 31u + q * 7u + fm1_ms / 70u + 900u) - 0.5f), y, 3.6f * (1.0f - 0.62f * u), q == m ? PU_ACC : PU_INK);
         }
     }
     e = 1.0f + 0.16f * e;
-    punto_dot(120, 48, 3.2f, PU_INK);
-    for (i = 0; i < 6u; i++) punto_dot(120.0f + 7.0f * e * h1_sin((float)i / 6.0f + 0.25f), 48.0f + 7.0f * e * h1_sin((float)i / 6.0f), 3.2f, PU_INK);
+    punto_dot(120, 43, 3.2f, PU_INK);
+    for (i = 0; i < 6u; i++) punto_dot(120.0f + 7.0f * e * h1_sin((float)i / 6.0f + 0.25f), 43.0f + 7.0f * e * h1_sin((float)i / 6.0f), 3.2f, PU_INK);
 }
 /* PIP: its square wave. SHAPE narrower, WOBBLE, ZAP the bend it begins with, CRUSH into blocks */
 static void punto_view_pip(const float *k)
 {
     float ph = 0, z = (k[2] - 0.5f) * 2.0f, duty = 0.5f - 0.2f * k[0];
-    int32_t x, st = 4 + 4 * (int32_t)(k[3] * k[3] * 2.0f + 0.5f), was = 1, at = (int32_t)(punto_turns(2000) * 240.0f) / st * st, y, yy, mark = 17;
+    int32_t x, st = 4 + 4 * (int32_t)(k[3] * k[3] * 2.0f + 0.5f), was = 1, at = (int32_t)(punto_turns(2000) * 240.0f) / st * st, y, yy, mark = 13;
     for (x = 0; x < 240; x++) {
         float u = (float)x * (1.0f / 240.0f), up = k[1] * k[1] * 0.75f * h1_sin(u * 3.5f - punto_turns(1005)) * h1_sat(u * 4.0f);
         int32_t on;
@@ -332,10 +338,10 @@ static void punto_view_pip(const float *k)
         if (x % st) continue;
         on = ph < duty;
         c = x < 60 && (z > 0.06f || z < -0.06f) ? PU_ACC : PU_INK;
-        y = on ? 17 : 77;
-        if (on != was) for (yy = 17; yy <= 77; yy += st) cv_rect(x, yy, st - 1, st - 1, c);
+        y = on ? 13 : 73;
+        if (on != was) for (yy = 13; yy <= 73; yy += st) cv_rect(x, yy, st - 1, st - 1, c);
         cv_rect(x, y, st - 1, st - 1, c);
-        if (on) for (yy = 17 + st; yy < 77; yy += 8) punto_dot((float)(x + st / 2), (float)yy, 1.1f, PU_OFF);
+        if (on) for (yy = 13 + st; yy < 73; yy += 8) punto_dot((float)(x + st / 2), (float)yy, 1.1f, PU_OFF);
         if (x == at) mark = y;
         was = on;
     }
@@ -344,9 +350,9 @@ static void punto_view_pip(const float *k)
 /* HAUNT: FOG, DREAD its shadow comes away, SHIVER, DEPTH it sinks and darkens */
 static void punto_view_haunt(const float *k)
 {
-    float q = punto_turns(60000), tr = k[2] * (h1_sin(punto_turns(295)) + h1_sin(punto_turns(195))) * 2.6f, o = 3.0f + 22.0f * k[1], cy = 37.0f + 30.0f * k[3], big = 1.0f + 0.15f * punto_fade(3.0f);
+    float q = punto_turns(60000), tr = k[2] * (h1_sin(punto_turns(295)) + h1_sin(punto_turns(195))) * 2.6f, o = 3.0f + 22.0f * k[1], cy = 33.0f + 26.0f * k[3], big = 1.0f + 0.15f * punto_fade(3.0f);
     int32_t i, j;
-    for (j = 0; j < 9; j++)
+    for (j = 0; j < 8; j++)
         for (i = 0; i < 24; i++) {
             float x = 6.0f + (float)i * 9.9f, y = 4.5f + (float)j * 11.0f, u = (float)i, w = (float)j, v, r, d1, d2;
             uint16_t c = PU_MID;
@@ -358,7 +364,7 @@ static void punto_view_haunt(const float *k)
             d2 = 20.0f - (float)punto_root((int32_t)((x - 120.0f - o + tr) * (x - 120.0f - o + tr) + (y - cy - 8.0f * k[1]) * (y - cy - 8.0f * k[1])));
             if (d2 > 0 && k[1] > 0.05f) r = h1_min(4.4f, 1.6f + 0.22f * d2);
             if (d1 > 0) { r = h1_min(4.8f, 2.0f + 0.3f * d1); c = d1 > 9.0f ? PU_ACC : PU_INK; }
-            else if (d2 <= 0 && y > 99.0f - 46.0f * k[3]) { r *= 1.0f - 0.75f * k[3]; c = PU_OFF; }
+            else if (d2 <= 0 && y > 87.0f - 40.0f * k[3]) { r *= 1.0f - 0.75f * k[3]; c = PU_OFF; }
             punto_view_grid(i, j, r, c);
         }
 }
@@ -370,25 +376,25 @@ static void punto_view_filter(const uint8_t *v)
     int32_t i, j, h;
     for (i = 0; i < 14; i++) {
         float a = ((float)i + 0.5f) * (1.0f / 14.0f), w = h1_exp2((a - fc) * 7.0f), g = (1.0f - w * w) * (1.0f - w * w) + w * w * q * q;
-        h = 9;                                   /* 4.3 / the root of g, whole, at most 9 */
-        while (h > 0 && ((float)h - 0.5f) * ((float)h - 0.5f) * g > 18.5f) h--;
-        for (j = 0; j < 9; j++)
-            punto_view_grid(i, 8 - j, j < h ? 4.2f : 0, (a > fc - 0.06f && a < fc + 0.06f) || hot == 2u || hot == 3u ? PU_ACC : PU_INK);
+        h = 8;                                   /* 3.5 / the root of g, whole, at most 8 */
+        while (h > 0 && ((float)h - 0.5f) * ((float)h - 0.5f) * g > 12.3f) h--;
+        for (j = 0; j < 8; j++)
+            punto_view_grid(i, 7 - j, j < h ? 4.2f : 0, (a > fc - 0.06f && a < fc + 0.06f) || hot == 2u || hot == 3u ? PU_ACC : PU_INK);
     }
     wa = 2.0f + 0.34f * (float)v[PS_ATK]; wr = own ? 12.0f : 2.0f + 0.38f * (float)v[PS_REL];
     x1 = 152.0f + wa; x2 = x1 + 8.0f; x3 = x2 + wr;
 #define PU_LIFE(X) ((X) < x1 ? ((X) - 152.0f) / wa : (X) < x2 ? 1.0f : (X) < x3 ? (x3 - (X)) / wr * ((x3 - (X)) / wr * 0.6f + 0.4f) : 0)
     for (i = 0; i < 15; i++) {
         x = 152.0f + 5.8f * (float)i;
-        y = PU_LIFE(x) * 78.0f;
-        for (h = 0; h == 0 || (float)h < y; h += 9) punto_dot(x, (h ? 91.0f : 94.0f) - (float)h, 1.2f, PU_OFF);
+        y = PU_LIFE(x) * 68.0f;
+        for (h = 0; h == 0 || (float)h < y; h += 9) punto_dot(x, (h ? 81.0f : 84.0f) - (float)h, 1.2f, PU_OFF);
     }
     for (x = 152.0f; x < x3; ) {
         float n = x + (x < x1 ? wa * 0.125f : x < x2 ? 4.0f : wr * 0.125f), y0, y1, dx, dy, l;
         uint16_t c = x < x1 - 0.01f ? hot == 4u ? PU_ACC : PU_INK : x < x2 - 0.01f ? PU_INK : own ? PU_OFF : hot == 5u ? PU_ACC : PU_INK;
         if (x < x1 && n > x1 - 0.01f) n = x1;
         if (n > x3 - 0.01f) n = x3;
-        y0 = 91.0f - PU_LIFE(x) * 78.0f; y1 = 91.0f - PU_LIFE(n) * 78.0f;
+        y0 = 81.0f - PU_LIFE(x) * 68.0f; y1 = 81.0f - PU_LIFE(n) * 68.0f;
         dx = n - x; dy = y1 - y0;
         l = (float)punto_root((int32_t)((dx * dx + dy * dy) * 256.0f)) * (1.0f / 16.0f);
         if (l > 0.1f) punto_box((x + n) * 0.5f, (y0 + y1) * 0.5f, l * 0.5f, 0, 1.9f, dx / l, dy / l, c);
@@ -398,7 +404,7 @@ static void punto_view_filter(const uint8_t *v)
     if (pview.gate) x = on < rise ? 152.0f + wa * (float)on / (float)rise : x1 + 4.0f;
     else if (off < fall) x = x2 + wr * (float)off / (float)fall;
     else return;
-    punto_dot(x, 91.0f - PU_LIFE(x) * 78.0f, 6.0f, PU_ACC);
+    punto_dot(x, 81.0f - PU_LIFE(x) * 68.0f, 6.0f, PU_ACC);
 #undef PU_LIFE
 }
 /* a note and what follows it: FUZZ its edge, DELAY how many come after, in time, REVERB the dust, CHORUS its doubles */
@@ -409,7 +415,7 @@ static void punto_view_fx(const uint8_t *v)
     uint32_t i, on = fm1_ms - pview.on_ms, step = 60000u / (uint32_t)song.g[G_BPM] * T[psnd.m[PM_TIME]] / 12u;
     int32_t n = 1 + (int32_t)(de * 5.0f + 0.5f), q, x, y;
     for (i = 0; i < 150u; i++) {
-        float px = punto_dice(i) * 240.0f, py = punto_dice(i + 500u) * 98.0f, dx = px - 46.0f, dy = (py - 48.0f) * 1.4f;
+        float px = punto_dice(i) * 240.0f, py = punto_dice(i + 500u) * 86.0f, dx = px - 46.0f, dy = (py - 43.0f) * 1.4f;
         r = (re * 1.25f - (float)punto_root((int32_t)(dx * dx + dy * dy)) * (1.0f / 210.0f)) * 5.0f * e;
         punto_dot(px, py, r < 0.9f ? 0.9f : r > 3.0f ? 3.0f : r, r > 0.9f ? PU_MID : PU_LOW);
     }
@@ -418,7 +424,7 @@ static void punto_view_fx(const uint8_t *v)
         uint32_t late = (uint32_t)q * step;
         float cx = 46.0f + 36.0f * (float)q, big = r * (1.0f + (on >= late && on - late < 2000u ? 0.18f * h1_exp2(-10.0f * (float)(on - late) * 0.001f) : 0)), o = ch * 7.0f * h1_sin(punto_turns(1634) + 0.16f * (float)q);
         int32_t m = (int32_t)(big * 1.45f) + 9;
-        for (y = 48 - m; y <= 48 + m; y++) {
+        for (y = 43 - m; y <= 43 + m; y++) {
             if (y < (int32_t)cv_top || y >= (int32_t)(cv_top + cv_rows)) continue;
             for (x = (int32_t)cx - m; x <= (int32_t)cx + m; x++) {
                 uint32_t p;
@@ -426,7 +432,7 @@ static void punto_view_fx(const uint8_t *v)
                 if ((uint32_t)x >= 240u) continue;
                 at = &cv_px[((uint32_t)y - cv_top) * cv_w + (uint32_t)x];
                 for (p = ch > 0.03f ? 0u : 2u; p < 3u; p++) {    /* the doubles, then itself */
-                    float dx = (float)x + 0.5f - cx - (p == 0u ? o : p == 1u ? -o : 0), dy = (float)y + 0.5f - 48.0f, d2 = dx * dx + dy * dy, w = big, a;
+                    float dx = (float)x + 0.5f - cx - (p == 0u ? o : p == 1u ? -o : 0), dy = (float)y + 0.5f - 43.0f, d2 = dx * dx + dy * dy, w = big, a;
                     if (fu > 0.02f && d2 > 9.0f) {       /* nine teeth: the side of a chord turned nine times */
                         float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, t = ax > ay ? ay / ax : ax / ay, g;
                         t = t * (0.1577f - 0.0327f * t * t);     /* its angle, in turns */
