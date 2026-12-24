@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PUNTO-1's manual: an HTML page to an A5 PDF on black, with macOS's own WebKit (manuale.py runs it).
-//   stampa IN.html OUT.pdf TITLE...    prints the page each title is on; they become the PDF's outline
+//   stampa IN.html OUT.pdf NAME TITLE...    prints the page each title is on; they become the PDF's outline
 import AppKit
 import PDFKit
 import WebKit
 
-let a = CommandLine.arguments, titles = Array(a.dropFirst(3)), paper = NSSize(width: 419.53, height: 595.28)
+let a = CommandLine.arguments, titles = Array(a.dropFirst(4)), paper = NSSize(width: 419.53, height: 595.28)
 let side: CGFloat = 36, top: CGFloat = 40, bottom: CGFloat = 46
 let raw = URL(fileURLWithPath: a[2] + ".raw")
 func finish() {
     let src = PDFDocument(url: raw)!, data = NSMutableData()
     var box = CGRect(origin: .zero, size: paper)
-    let c = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, ["Title": "PUNTO-1, manuale", "Author": "Kir"] as CFDictionary)!
+    let c = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, ["Title": a[3], "Author": "Kir"] as CFDictionary)!
     for i in 0..<src.pageCount {
         c.beginPDFPage(nil)
         c.setFillColor(.black); c.fill(box)

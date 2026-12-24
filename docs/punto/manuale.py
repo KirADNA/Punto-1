@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""PUNTO-1: manuale.md -> PDF, in the look of its screen.
+"""PUNTO-1's manual: Markdown -> PDF, in the look of its screen. manuale.md is the Italian one, manual.md the English.
 
-  python docs/punto/manuale.py OUT.pdf            the PDF, with the pictures in docs/punto/img
-  python docs/punto/manuale.py OUT.pdf --screens  .. taken again first, from build/emu/melodee.wasm (web/emu/build.sh)
+  python docs/punto/manuale.py manuale.md OUT.pdf            the PDF, with the pictures in docs/punto/img
+  python docs/punto/manuale.py manuale.md OUT.pdf --screens  .. taken again first, from build/emu/melodee.wasm (web/emu/build.sh)
 
 Needs a Mac (stampa.swift prints it with the system's WebKit); for --screens also Pillow and Node.
 The Markdown it knows: # ## ###, paragraphs, - and 1. lists, | tables, > notes, **bold**, ![caption](picture),
-{.class} at a paragraph's end or after a picture."""
+{.sotto} under the cover's subtitle, {.copertina} after its picture, {.pagina} after a title that begins a page."""
 import html, pathlib, re, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -31,7 +31,7 @@ p { margin: 0 0 2.6mm; } strong { color: #fff; font-weight: 600; }
 ul, ol { margin: 0 0 3mm; padding-left: 5mm; } li { margin-bottom: 1.2mm; break-inside: avoid; } li::marker { color: #f4b71e; font-weight: 600; }
 table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 8.6pt; line-height: 1.4; }
 th { text-align: left; color: #9a9a9a; font-weight: 500; padding: 1mm 3mm 1mm 0; border-bottom: 1px solid #f4b71e; }
-td { padding: 1.4mm 3mm 1.4mm 0; border-bottom: 1px solid #2c2c2c; vertical-align: top; } td:first-child { color: #fff; font-weight: 500; }
+td { padding: 1.4mm 3mm 1.4mm 0; border-bottom: 1px solid #2c2c2c; vertical-align: top; } td:first-child { color: #fff; font-weight: 500; white-space: nowrap; }
 table { break-inside: avoid; }
 .pics { display: flex; gap: 4mm; margin: 2mm 0 4mm; break-inside: avoid; }
 figure { margin: 0; width: 37.8mm; } figure img { width: 100%; display: block; border: 1px solid #444; border-radius: 1.6mm; }
@@ -40,8 +40,8 @@ blockquote { margin: 3mm 0 4mm; padding: 2.5mm 4mm; background: #1b1b1b; border-
 """
 def inline(s):
     return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(s, quote=False))
-def convert(md, page={}):
-    out, toc, pages = [], [], ("Registrare un giro", "NOTES: nota per nota", "Klek", "Il suono", "SONG: un brano a blocchi", "Crediti")
+def convert(md, words, page={}):
+    out, toc = [], []
     for block in re.split(r"\n\s*\n", md.strip()):
         lines = block.split("\n")
         if block.startswith("# "): continue                      # the cover has it
@@ -49,9 +49,9 @@ def convert(md, page={}):
             if "{.sotto}" in block: cover = inline(lines[0])
             continue
         if m := re.match(r"(##+) (.+)", block):
-            level, text = len(m[1]), m[2]
+            level, text, new = len(m[1]), m[2].removesuffix(" {.pagina}"), m[2].endswith("{.pagina}")
             if level == 2: toc.append(text)
-            cls = ' class="new"' if text in pages else ""
+            cls = ' class="new"' if new else ""
             out.append(f'<h{level}{cls} id="s{len(toc)}">{inline(text)}</h{level}>' if level == 2 else f"<h{level}>{inline(text)}</h{level}>")
         elif block.startswith("!["):
             for line in lines:
@@ -78,11 +78,12 @@ def convert(md, page={}):
     out = kept
     dots = "".join(f'<circle cx="{3 + i * 6.1:.1f}" cy="{3 if i % 2 == 0 else 10}" r="{2.6 if i < 13 else .6}" fill="{"#f4b71e" if i < 13 else "#777"}"/>' for i in range(20))
     head = f'<header><svg class="dots" viewBox="0 0 122 13" width="122mm">{dots}</svg><div class="big">PUNTO<i></i>1</div><p>{cover}</p><p>by Kir</p></header>'
-    nav = "<nav><h2 style='margin-top:0'>Indice</h2>" + "".join(f'<a href="#s{i + 1}">{inline(t)}<span>{page.get(t, "")}</span></a>' for i, t in enumerate(toc)) + "</nav>"
+    nav = "<nav><h2 style='margin-top:0'>" + words[1] + "</h2>" + "".join(f'<a href="#s{i + 1}">{inline(t)}<span>{page.get(t, "")}</span></a>' for i, t in enumerate(toc)) + "</nav>"
     font = (ROOT / "assets/fonts/Rubik[wght].ttf").as_uri()
-    return toc, f'<!doctype html><html lang="it"><meta charset="utf-8"><title>PUNTO-1, manuale</title><style>{CSS.replace("FONT", font)}</style>{head}{nav}{"".join(out)}</html>'
+    return toc, f'<!doctype html><html lang="{words[0]}"><meta charset="utf-8"><title>{words[2]}</title><style>{CSS.replace("FONT", font)}</style>{head}{nav}{"".join(out)}</html>'
 def main():
-    out = pathlib.Path(sys.argv[1]).resolve()
+    source, out = HERE / pathlib.Path(sys.argv[1]).name, pathlib.Path(sys.argv[2]).resolve()
+    words = ("en", "Contents", "PUNTO-1, manual") if source.name == "manual.md" else ("it", "Indice", "PUNTO-1, manuale")
     with tempfile.TemporaryDirectory() as t:
         if "--screens" in sys.argv:
             from PIL import Image
@@ -93,9 +94,9 @@ def main():
         tool, page, pages = f"{t}/stampa", pathlib.Path(t) / "manuale.html", {}
         subprocess.run(["swiftc", HERE / "stampa.swift", "-o", tool], check=True)
         for _ in range(2):                                        # (the second time with the index's page numbers)
-            toc, text = convert((HERE / "manuale.md").read_text(), pages)
+            toc, text = convert(source.read_text(), words, pages)
             page.write_text(text)
-            said = subprocess.run([tool, page, out, *toc], check=True, capture_output=True, text=True, timeout=60).stdout
+            said = subprocess.run([tool, page, out, words[2], *toc], check=True, capture_output=True, text=True, timeout=60).stdout
             pages = {t: n for n, t in (l.split("\t") for l in said.splitlines() if "\t" in l)}
         if missing := [t for t in toc if t not in pages]: sys.exit(f"manuale: titles not found in the PDF: {missing}")
     print(f"{out}: {out.stat().st_size // 1024} KB")

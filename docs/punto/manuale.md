@@ -76,7 +76,7 @@ Le altre manopole:
 - **PRESETS** cambia il suono della traccia scelta.
 - **ALGORITHM** regola la Klekiness.
 
-## Registrare un giro
+## Registrare un giro {.pagina}
 
 ![SEQ: la pagina LOOP](img/loop.png)
 
@@ -111,7 +111,7 @@ Ogni giro ha la sua scala, e ogni tasto è la nota successiva della scala.
 
 Dopo la registrazione la scala non si cambia più: bisogna prima cancellare il giro. **SEL** tenuto alza di un quarto di tono le note che cominciano mentre lo tieni, suonate da te o dal giro.
 
-## NOTES: nota per nota
+## NOTES: nota per nota {.pagina}
 
 ![Una nota scelta](img/notes.png) ![Mentre si registra](img/notes-rec.png)
 
@@ -131,7 +131,7 @@ Premi **SEQ** una seconda volta. La pagina mostra il giro una battuta alla volta
 - Per vedere le note mentre registri, apri NOTES e poi premi REC.
 - I colpi di Klek si possono guardare, non modificare.
 
-## Klek
+## Klek {.pagina}
 
 ![Klek e la Klekiness](img/klek.png)
 
@@ -160,7 +160,7 @@ Tocca **FX** per entrare e per uscire, oppure tienilo premuto. Ogni tasto è un 
 
 Le manopole regolano l'eco (DELAY, REPEATS) e il riverbero (ROOM, TONE).
 
-## Il suono
+## Il suono {.pagina}
 
 ![SOUND, per i suoni che ce l'hanno](img/sound.png) ![SHAPE](img/shape.png) ![EFFECTS](img/effects.png)
 
@@ -205,7 +205,7 @@ QUANT cambia solo quello che senti: le note restano registrate come le hai suona
 ![GOLD](img/tema-gold.png) ![VAPOR](img/tema-vapor.png) ![LAVA](img/tema-lava.png)
 ![ABYSS](img/tema-abyss.png) ![POCKET](img/tema-pocket.png) ![PAPER](img/tema-paper.png)
 
-## SONG: un brano a blocchi
+## SONG: un brano a blocchi {.pagina}
 
 ![Un blocco nuovo](img/song-nuovo.png) ![Due blocchi](img/song.png)
 
@@ -287,7 +287,7 @@ PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
 - Prima versione: tre giri, il Punto, Klek, Taglio, Storto, Mantra, FX e sei temi.
 
-## Crediti
+## Crediti {.pagina}
 
 **PUNTO-1** · by Kir. Licenza GPL-3.0-only, senza garanzia.
 
