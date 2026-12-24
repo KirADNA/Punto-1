@@ -890,13 +890,13 @@ static void recording_fire(track_t *t, uint32_t i, uint32_t period, uint32_t lat
     if ((recording_flags[i] & 1u) || (((seq_hush | punto.cut | punto.hand) >> trk_index(t)) & 1u)) return;   /* (an edit waiting: seq.c) */
 #if MELODEE_PUNTO
     if (again && !recording_due[i]) return;
-    if (punto.quant)                             /* the same note twice in one place is heard once, for as long as the longer */
-        for (uint32_t j = recording_next[i]; j < RECORD_MAX && recording_due[j] == recording_due[i]; j = recording_next[j]) {
-            if (recorded_note(&recording[j]) != recorded_note(r) || recording[j].pitch != r->pitch || punto_drift[j] != punto_drift[i] ||
-                (recording_flags[j] & (1u | 4u | PT_FL_NEXT)) || !recording_active(t, j)) continue;
-            if (recording_gate(&recording[j], period) > recording_gate(r, period)) return;
-            recording_flags[j] |= 4u;
-        }
+    /* the same note twice in one place (QUANT, or put there by hand) is heard once, for as long as the longer */
+    for (uint32_t j = recording_next[i]; j < RECORD_MAX && recording_due[j] == recording_due[i]; j = recording_next[j]) {
+        if (recorded_note(&recording[j]) != recorded_note(r) || recording[j].pitch != r->pitch || punto_drift[j] != punto_drift[i] ||
+            (recording_flags[j] & (1u | 4u | PT_FL_NEXT)) || !recording_active(t, j)) continue;
+        if (recording_gate(&recording[j], period) > recording_gate(r, period)) return;
+        recording_flags[j] |= 4u;
+    }
 #endif
     uint32_t chance = step_chance(&t->step[recording_view(t, r)]);
     if (chance < 100u && rng() % 100u >= chance) return;

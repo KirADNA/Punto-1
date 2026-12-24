@@ -15,6 +15,9 @@
  * at its own next start (Klek: the next bar) at which no key is down. Not while recording. */
 /* ---------------------------------------------------------------- Klek --- */
 enum { KK_KICK = 36, KK_SNARE = 38, KK_TOM = 45, KK_HAT = 42, KK_OPEN = 46, KK_CRASH = 49 };
+static uint8_t klek_seen[256] __attribute__((section(".pool")));    /* what he struck, a bit each, at every sixteenth of the first loop: NOTES shows it */
+static uint32_t klek_struck, klek_round;         /* .. how often it has changed; for a loop this long */
+static uint8_t klek_at;
 static uint8_t klek_on[4], klek_n, klek_fill;    /* struck at the last sixteenth; filling up to the round's end */
 static uint32_t klek_rng = 0x2545F491u;          /* (his own: the engines' sequence is not disturbed) */
 
@@ -75,6 +78,7 @@ static void klek_hit(uint32_t note, uint32_t vel)
 {
     vel = (uint32_t)clamp((int32_t)(vel * (70u + punto.klekiness * 3u / 5u) / 100u), 1, 127);
     if (klek_n >= NELEM(klek_on)) return;
+    klek_seen[klek_at] |= (uint8_t)(1u << (note == KK_KICK ? 0 : note == KK_SNARE ? 1 : note == KK_TOM ? 2 : note == KK_HAT ? 3 : note == KK_OPEN ? 4 : 5));
     trk_note_on(&trk[KLEK], note, vel);
     klek_on[klek_n++] = (uint8_t)note;
 }
@@ -96,6 +100,13 @@ static void klek_tick(void)                      /* punto.at has just begun */
     uint8_t g[KG_MAX];
     int32_t kk = punto.klekiness;
     klek_let_go();
+    if (f < NLOOP) {
+        round = punto_ticks(&trk[f]);
+        if (round != klek_round) { klek_round = round; memset(klek_seen, 0, sizeof klek_seen); }
+        klek_at = (uint8_t)(punto.at % round);
+        klek_seen[klek_at] = 0;
+        klek_struck++;
+    }
     if (f < NLOOP && punto.at % punto_bar(f) == 0) {
         m = klek_turns(punto.loop[f].beats, (uint32_t)trk[f].p[P_SDIV]);
         if (punto.storto > m) punto.storto = (uint8_t)m;     /* (other beats since: there are fewer ways) */

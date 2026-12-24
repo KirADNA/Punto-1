@@ -65,10 +65,20 @@ int main(void)
             for (uint32_t i = 0; i < 37u; i++) { uint64_t c = cost(); if (c > turn) turn = c; }
         }
         punto.quant = PQ_OFF;
+        uint64_t put = 0, after = 0, look = 0;   /* NOTES: a note moved (the interrupts are off meanwhile), the audio right after, the page drawn */
+        song.sel = 0; pu.page = PU_NOTES;
+        for (uint32_t q = 0, i = 0; q < 200u; q++, i += 5u) {
+            while (!pn_note(&trk[0], i % RECORD_MAX)) i++;
+            recorded_note_t m = recording[i % RECORD_MAX]; pn_place(&m, q * 1777u % (punto_ticks(&trk[0]) * PT_TICK), punto_unit(&trk[0]));
+            uint64_t c = ins(); (void)pn_put(&trk[0], i % RECORD_MAX, &m, trk[0].pattern); c = ins() - c; if (c > own && c - own > put) put = c - own;
+            for (uint32_t z = 0; z < 9u; z++) { c = cost(); if (c > after) after = c; }
+            pn.sig = 0; pview.shown = 0; c = ins(); punto_notes_view(); c = ins() - c; if (c > look) look = c;
+        }
+        pu.page = PU_HOME;
         seq_stop(); int32_t o[2 * CTL]; mix_block(o, CTL);
         /* another block begins for what a start costs, and a copy keeps the interrupts off for no longer than that takes */
-        int ok = !own || (!r && swap <= start + start / 4u && top <= start + start / 4u && turn <= start + start / 4u && copy < 600000u);
-        printf("punto cost: %3u notes a loop: a block %6llu, the start %7llu, later at most %7llu, the song goes on %7llu, a copy %8llu, QUANT turned %7llu %s\n", EACH[e], sum / n, start, top, swap, copy, turn, ok ? "ok" : "FAIL");
+        int ok = !own || (!r && swap <= start + start / 4u && top <= start + start / 4u && turn <= start + start / 4u && after <= start + start / 4u && put < start && copy < 600000u);
+        printf("punto cost: %3u notes a loop: a block %6llu, the start %7llu, later at most %7llu, the song goes on %7llu, a copy %8llu, QUANT turned %7llu; a note moved %6llu, then %7llu, NOTES drawn %8llu %s\n", EACH[e], sum / n, start, top, swap, copy, turn, put, after, look, ok ? "ok" : "FAIL");
         bad += !ok;
     }
     return bad;

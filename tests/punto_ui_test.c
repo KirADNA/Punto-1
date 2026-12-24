@@ -83,6 +83,117 @@ static void shot(const char *name)
     }
     fclose(f);
 }
+#define SAID(t) (pu.say && !strcmp(pu.say, t))
+/* the notes loop 0 begins, and where (in sixteenths from its start), in one whole round: from just before its start */
+static struct { uint8_t note; double at; } beg[200];
+static uint32_t beg_n;
+static int near_end(void) { return punto_pos(&trk[0]) + PT_TICK / 4u > punto_ticks(&trk[0]) * PT_TICK; }
+static void hear(void)
+{
+    static uint32_t age[NVOICE];
+    uint32_t left = 60000, away = 0;
+    beg_n = 0;
+    while (left-- && near_end()) p_run(1);
+    while (left-- && !near_end()) p_run(1);
+    for (uint32_t v = 0; v < NVOICE; v++) age[v] = trk[0].v[v].age;
+    for (; left && !(away && near_end()); left--) {
+        p_run(1);
+        away |= !near_end();
+        for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].active && trk[0].v[v].gate && trk[0].v[v].age != age[v]) {
+            age[v] = trk[0].v[v].age;
+            if (beg_n < 200u) { beg[beg_n].note = trk[0].v[v].note; beg[beg_n++].at = (double)punto_pos(&trk[0]) / PT_TICK; }
+        }
+    }
+}
+static uint32_t heard_at_(uint32_t note, double at) { uint32_t n = 0; for (uint32_t i = 0; i < beg_n; i++) n += beg[i].note == note && beg[i].at > at - 0.1 && beg[i].at < at + 0.35; return n; }
+static uint32_t kept(void) { uint32_t n = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) n += recording[i].vel && recording_active(&trk[0], i); return n; }
+static int hung(void)                            /* anything of the loops still held down */
+{
+    int n = 0;
+    for (uint32_t k = 0; k < NLOOP; k++) { for (uint32_t i = 0; i < 128u; i++) n += recording_refs[k][i]; for (uint32_t v = 0; v < NVOICE; v++) n += trk[k].v[v].active && trk[k].v[v].gate; }
+    return n;
+}
+static int test_notes(void)
+{
+    int bad = 0, ok; track_t *t = &trk[0]; recorded_note_t r;
+    punto.quant = PQ_OFF; punto.swing = 0; punto_key = 0; song.g[G_BPM] = 120; punto.storto = punto.mantra = 0; punto.req = PTQ_CLEAR_ALL; p_run(100); song.sel = 0; punto_scale_set(0, 0); punto_ui_sound(0, 0); trk[0].p[P_VOICE] = V_POLY;     /* (chords are to be heard) */
+    punto.loop[0].len = 4; punto.loop[0].div = 1; punto.loop[0].bars = 2; p_tap(B_HOME); p_run(1600);
+    p_tap(B_SEQ); ok = pu.page == PU_SEQ; p_tap(B_SEQ); ok &= pu.page == PU_NOTES && led_on(B_SEQ); p_turn(EN_K1, 1); ok &= SAID("NEEDS A LOOP") && !pn.on; p_turn(EN_K4, 1); ok &= !kept() && punto.loop[0].state == PT_EMPTY; shot("n0_vuota"); p_tap(B_SEQ); ok &= pu.page == PU_SEQ; p_tap(B_SEQ);
+    bad += pcheck("SEQ again: NOTES, and back; with nothing recorded nothing to change", ok);
+    /* a take from here: 125 ms a sixteenth, 2 s in all */
+    p_tap(B_REC); while (punto.loop[0].state != PT_REC) p_run(1);
+    p_play(0, 100, 150); p_run(100); fm1_in.notes = host_notes = 1u << 4; p_run(60); p_frame(); int red = 0; for (uint32_t y = 101; y < 188; y++) for (uint32_t x = 0; x < 240; x++) red += at_px(x, y) == 0xF800; shot("n1_registro");
+    p_turn(EN_K1, 1); p_turn(EN_K3, 3); ok = red > 10 && SAID("RECORDING") && !pn.on; fm1_in.notes = 0; p_run(200); p_frame();
+    ok &= punto.loop[0].state == PT_REC && kept() == 2; while (punto.loop[0].state != PT_PLAY) p_run(1); ok &= kept() == 2;
+    bad += pcheck("a take on this page: the notes appear as they are played, and nothing else can change", ok);
+    /* now a loop we know: 60 at 0, 64 at 3.9, 67 and 71 at 6, 72 at 13 1/2 */
+    static const struct { uint8_t note; double at, len; } N[] = {{60, 0, 1}, {64, 3.9, 2}, {71, 6, 1}, {67, 6, 1}, {72, 13.5, 1}};
+    recording_clear(t); for (uint32_t i = 0; i < NSTEP; i++) { memset(&t->step[i], 0, sizeof t->step[i]); t->step[i].time = ST_REST; }
+    for (uint32_t i = 0; i < NELEM(N); i++) { memset(&r, 0, sizeof r); r.vel = 100; recorded_set_owner(&r, recording_owner(t)); recorded_set_note(&r, N[i].note); pn_place(&r, (uint32_t)(N[i].at * PT_TICK), punto_unit(t)); pn_last(&r, (uint32_t)(N[i].len * PT_TICK), punto_unit(t)); pn_put(t, i, &r, t->pattern); }
+    p_tap(B_PLAY); p_run(300); p_frame(); ok = !song.playing && kept() == 5; p_tap(B_PLAY); p_run(100); hear();
+    ok &= beg_n == 5 && heard_at_(60, 0) && heard_at_(64, 3.9) && heard_at_(67, 6) && heard_at_(71, 6) && heard_at_(72, 13.5);
+    if (!ok) { printf("  kept %u, playing %d\n", kept(), song.playing); for (uint32_t i = 0; i < beg_n; i++) printf("  %u at %.2f\n", beg[i].note, beg[i].at); }
+    bad += pcheck("notes put into a loop that plays are heard in their place", ok);
+    p_tap(B_PLAY); p_run(300); p_frame(); p_turn(EN_K1, 1); ok = pn.on && pn.cell == 0 && pn.pick; p_turn(EN_K1, -1); ok &= pn.cell == 0 && pn.pick;
+    char walk[200] = "", *w = walk; for (uint32_t i = 0; i < 40; i++) { w += sprintf(w, "%u%s ", pn.cell, pn.pick ? (char *[]){"a", "b", "c", "d", "e", "f", "g", "h"}[(recorded_note(&recording[pn.pick - 1u]) - 60) % 12 * 7 / 12 % 8] : ""); uint32_t c = pn.cell, q = pn.pick; p_turn(EN_K1, 1); if (c == pn.cell && q == pn.pick) break; }
+    ok &= !strcmp(walk, "0a 1 2 3 4c 5 6e 6g 7 8 9 10 11 12 13 14a 15 "); if (!ok) puts(walk); uint32_t back = 0; for (; pn.cell && back < 40; back++) p_turn(EN_K1, -1); ok &= back == 16;
+    bad += pcheck("STEP: every place and every note, one after the other, there and back", ok);
+    /* MOVE: off the grid, first onto it */
+    p_turn(EN_K1, 4); uint32_t i64 = pn.pick - 1u; ok = pn.pick && recorded_note(&recording[i64]) == 64; shot("n4_nota"); p_turn(EN_K2, 1); ok &= pn_on(t, i64) == 4 * PT_TICK; p_turn(EN_K2, 1); ok &= pn_on(t, i64) == 5 * PT_TICK && pn.cell == 5 && pn.pick == i64 + 1u;
+    p_turn(EN_K2, -3); ok &= pn_on(t, i64) == 2 * PT_TICK; p_turn(EN_K2, -30); ok &= !pn_on(t, i64) && kept() == 5; p_turn(EN_K2, 60); ok &= pn_on(t, i64) == 15 * PT_TICK && pn.cell == 15; p_turn(EN_K2, -11); ok &= pn_on(t, i64) == 4 * PT_TICK;
+    bad += pcheck("MOVE: onto the grid, along it, never out of the loop", ok);
+    p_turn(EN_K3, 5); ok = recorded_note(&recording[i64]) == 69; p_turn(EN_K3, -2); ok &= recorded_note(&recording[i64]) == 67; char nm[8]; pn_name(nm, t, &recording[i64]); ok &= !strcmp(nm, "G4"); punto_key = 2; pn_name(nm, t, &recording[i64]); ok &= !strcmp(nm, "A4"); punto_key = 0;
+    punto_scale_set(0, 1); pn_name(nm, t, &recording[i64]); ok &= strchr(nm, '+') != 0; r = recording[i64]; recorded_set_note(&r, 66); pn_name(nm, t, &r); ok &= !strchr(nm, '+'); punto_scale_set(0, 0);
+    bad += pcheck("PITCH: up and down the scale; its name as it sounds, quarter tones too", ok);
+    p_turn(EN_K4, 2); ok = pn_len(t, i64) == 4 * PT_TICK; p_turn(EN_K4, -3); ok &= pn_len(t, i64) == PT_TICK; p_turn(EN_K4, -1); ok &= pn_len(t, i64) == PT_TICK / 2; shot("n5_corta"); p_turn(EN_K4, 1); ok &= pn_len(t, i64) == PT_TICK; p_turn(EN_K4, 60); ok &= pn_len(t, i64) == 16 * PT_TICK; p_turn(EN_K4, -14); ok &= pn_len(t, i64) == 2 * PT_TICK;
+    bad += pcheck("LEN: 1/32, then a sixteenth at a time, up to the loop's own", ok);
+    p_turn(EN_K4, -9); ok = !pn.pick && pn.cell == 4 && kept() == 4; shot("n7_off"); p_turn(EN_K4, 1); ok &= pn.pick && kept() == 5 && recorded_note(&recording[pn.pick - 1u]) == 67 && pn_on(t, pn.pick - 1u) == 4 * PT_TICK && pn_len(t, pn.pick - 1u) == PT_TICK;
+    p_turn(EN_K1, 6); ok &= !pn.pick && pn.cell == 9; p_turn(EN_K4, 2); ok &= pn.pick && kept() == 6 && recorded_note(&recording[pn.pick - 1u]) == 71 && pn_on(t, pn.pick - 1u) == 9 * PT_TICK; shot("n8_nuova");
+    bad += pcheck("LEN OFF: the note is gone; up again: back; on an empty place: a new one", ok);
+    p_tap(B_PLAY); p_run(100); hear(); ok = beg_n == 6 && heard_at_(60, 0) && heard_at_(67, 4) && heard_at_(67, 6) && heard_at_(71, 6) && heard_at_(71, 9) && heard_at_(72, 13.5); if (!ok) for (uint32_t i = 0; i < beg_n; i++) printf("  %u at %.2f\n", beg[i].note, beg[i].at);
+    bad += pcheck(".. and that is what is heard, each once", ok);
+    /* the same note put on another: heard once */
+    p_tap(B_PLAY); p_run(300); p_frame(); p_tap(B_SEQ); p_tap(B_SEQ); p_turn(EN_K1, 1); p_turn(EN_K1, 4); ok = pn.cell == 4 && pn.pick; p_turn(EN_K2, 2); ok &= pn.cell == 6; p_tap(B_PLAY); p_run(100); hear(); ok &= heard_at_(67, 6) == 1 && beg_n == 5 && kept() == 6; while (punto_pos(t) < 6 * PT_TICK || punto_pos(t) > 7 * PT_TICK) p_run(1); p_run(20); ok &= recording_refs[0][67] == 1;
+    bad += pcheck("a note put over its twin: one is heard", ok);
+    /* while it sounds: taken away, it ends at once; put where the music has just been, it waits for the next round */
+    { uint32_t i, v, on; ok = 1; for (i = 0; !(pn_note(t, i) && recorded_note(&recording[i]) == 72); i++) ;
+      r = recording[i]; while (punto_pos(t) < 14 * PT_TICK || punto_pos(t) > 14 * PT_TICK + PT_TICK / 4u) p_run(1);
+      ok &= recording_refs[0][72] == 1; (void)pn_put(t, i, 0, t->pattern); ok &= !recording_refs[0][72]; p_run(5); for (on = v = 0; v < NVOICE; v++) on += t->v[v].active && t->v[v].gate && t->v[v].note == 72; ok &= !on;
+      while (punto_pos(t) < 8 * PT_TICK || punto_pos(t) > 8 * PT_TICK + PT_TICK / 4u) p_run(1);
+      pn_place(&r, 7 * PT_TICK + PT_TICK / 2u, punto_unit(t)); (void)pn_put(t, i, &r, t->pattern); for (on = v = 0; v < 400u; v++) { p_run(1); on |= recording_refs[0][72]; } ok &= !on;
+      hear(); ok &= heard_at_(72, 7.5) == 1 && beg_n == 5; }
+    bad += pcheck("a note changed while it sounds ends at once; put behind the music, it waits", ok);
+    /* turned at random while all goes round: nothing hangs, nothing is lost but what is taken away */
+    uint32_t x = 99, lost = 0; ok = 1;
+    for (uint32_t i = 0; i < 1500; i++) {
+        x = x * 1664525u + 1013904223u; uint32_t k = x >> 28 & 3, had = kept(); int32_t n = (int32_t)(x >> 20 & 7) - 3; if (k == 0) n *= 3;
+        host_enc[panel.enc[EN_K1 + k]] = n * panel.dir[EN_K1 + k]; p_run(3 + (x >> 12 & 63)); p_frame();
+        uint32_t has = kept(); if (k < 3) ok &= has == had; else ok &= has + 1u >= had && has <= had + 1u; lost += has != had;
+        for (uint32_t j = 0; j < RECORD_MAX; j++) if (recording[j].vel) { ok &= recording_valid(&recording[j]) && recording_active(t, j); }
+        if (!ok) { printf("  turn %u of knob %u by %d: %u notes, then %u\n", i, k + 1, n, had, has); break; }
+    }
+    uint32_t notes = kept(); p_run(4000); uint32_t dup = 0; hear(); for (uint32_t a = 0; a < RECORD_MAX; a++) for (uint32_t b = a + 1; b < RECORD_MAX; b++) if (recording[a].vel && recording[b].vel && pn_on(t, a) == pn_on(t, b) && recorded_note(&recording[a]) == recorded_note(&recording[b])) dup++;
+    ok &= lost > 30 && (beg_n == notes || dup); if (beg_n != notes && !dup) printf("  %u notes, %u heard\n", notes, beg_n);
+    p_tap(B_PLAY); p_run(3000); ok &= !song.playing && !hung();
+    if (!ok) printf("  %u notes, %u heard, %u twins, %u came or went; playing %d, held %d\n", notes, beg_n, dup, lost, song.playing, hung());
+    bad += pcheck("1500 turns while it plays: every note accounted for, none left hanging", ok);
+    /* a grid of triplets; a long bar, a part at a time; Klek; another block */
+    recording_clear(t); for (uint32_t i = 0; i < NSTEP; i++) { memset(&t->step[i], 0, sizeof t->step[i]); t->step[i].time = ST_REST; }
+    punto.quant = PQ_8T; p_tap(B_SEQ); p_tap(B_SEQ); p_turn(EN_K1, 1); p_turn(EN_K1, 2); p_turn(EN_K4, 1); ok = pn.pick && pn_on(t, pn.pick - 1u) == 2 * PT_TICK * 4 / 3 && pn_len(t, pn.pick - 1u) >= PT_TICK * 4 / 3 - 1 && pn_len(t, pn.pick - 1u) <= PT_TICK * 4 / 3 + 1; p_turn(EN_K1, 5); ok &= pn.cell == 7; pn_shape_t g; pn_shape(&g); ok &= g.cells == 6; punto.quant = PQ_OFF;
+    bad += pcheck("with QUANT on triplets the places are triplets, anew at each bar", ok);
+    punto.req = PTQ_CLEAR_ALL; p_run(100); punto.loop[0].len = 40; punto.loop[0].div = 0; punto.loop[0].bars = 1; p_run(50); p_tap(B_REC); while (punto.loop[0].state != PT_REC) p_run(1); p_play(3, 200, 100); while (punto.loop[0].state != PT_PLAY) p_run(20); p_run(9000); p_frame(); shot("na_lunga"); pn_shape(&g); ok = pu.page == PU_NOTES && g.parts == 10 && pn_view(&g, pn_head(&g)) == punto_pos(t) / PT_TICK / 16u && pn_view(&g, pn_head(&g)) > 2u; p_turn(EN_K1, 1); p_turn(EN_K1, 20); ok &= pn.cell > 70 && pn.cell < 130; shot("nb_lunga"); int16_t ln = t->p[P_SLEN]; ok &= ln == 40;
+    bad += pcheck("a bar of 40 quarters: sixteen sixteenths at a time", ok);
+    p_turn(EN_SELECT, 3); ok = !pn.on && song.sel == KLEK; p_run(3000); p_frame(); shot("nc_klek"); uint32_t hits = 0; for (uint32_t i = 0; i < 160; i++) hits += klek_seen[i] != 0; ok &= hits > 5; p_turn(EN_K1, 1); p_turn(EN_K1, 3); ok &= pn.on; p_turn(EN_K3, 3); ok &= SAID("NO EDIT"); p_turn(EN_SELECT, -3); ok &= !pn.on;
+    bad += pcheck("Klek: what he struck, to be looked at only", ok);
+    p_tap(B_PLAY); p_run(100); punto_song_reset(); ok = kept() == 1; (void)punto_song_add(1, 1); (void)punto_song_open(1); p_run(50); p_frame(); p_tap(B_SEQ); if (pu.page != PU_NOTES) p_tap(B_SEQ); p_turn(EN_K1, 1); while (!pn.pick && pn.cell < 150) p_turn(EN_K1, 1); p_turn(EN_K3, 7); uint32_t nb = recorded_note(&recording[pn.pick - 1u]); (void)punto_song_open(0); p_run(50); p_frame(); ok &= !pn.on; p_turn(EN_K1, 1); while (!pn.pick && pn.cell < 150) p_turn(EN_K1, 1); ok &= pn.pick && recorded_note(&recording[pn.pick - 1u]) + 7u == nb;
+    bad += pcheck("a block's copy is changed, not the block", ok);
+    /* full: no room for one more */
+    p_turn(EN_K1, 1); while (pn.pick) p_turn(EN_K1, 1); static recorded_note_t keep[RECORD_MAX]; memcpy(keep, recording, sizeof keep); memset(&r, 0, sizeof r); r.vel = 1; recorded_set_owner(&r, 3 * NPAT + 5); r.duration = 1; for (uint32_t i = 0; i < RECORD_MAX; i++) if (!recording[i].vel) recording[i] = r;
+    uint32_t had = kept(); p_turn(EN_K4, 1); ok = SAID("MEMORY FULL") && kept() == had && !pn.pick; memcpy(recording, keep, sizeof keep);
+    bad += pcheck("no room for a new note: it says so", ok);
+    punto_song_reset(); punto.req = PTQ_CLEAR_ALL; p_run(100); p_tap(B_HOME); p_run(1600); p_frame(); if (pu.page != PU_HOME) p_tap(B_HOME);
+    return bad;
+}
 int main(int argc, char **argv)
 {
     int bad = 0;
@@ -519,12 +630,11 @@ int main(int argc, char **argv)
     bad += pcheck("SEQ, KNOB 1: the selected loop's scale, locked once it is recorded, never Klek's", sc);
     for (uint32_t q = 0; q < PUNTO_SCALES; q++) fit &= text_w(TY_LB, PUNTO_SCALE[q].name) <= 56 && text_w(TY_LB, PUNTO_SCALE[q].full) <= PU_SAY_W;
     bad += pcheck(".. their names fit", fit);
-    static const struct { uint8_t page, dots, at; } DOT[] = {{PU_HOME, 0, 0}, {PU_SEQ, 0, 0}, {PU_GLO, 3, 0}, {PU_LOOK, 3, 1}, {PU_PLAY, 0, 0}, {PU_SONG, 0, 0}, {PU_EDIT, 2, 0}, {PU_EDIT2, 2, 1}}; int dots = 1;
+    static const struct { uint8_t page, dots, at; } DOT[] = {{PU_HOME, 0, 0}, {PU_SEQ, 2, 0}, {PU_NOTES, 2, 1}, {PU_GLO, 3, 0}, {PU_LOOK, 3, 1}, {PU_PLAY, 0, 0}, {PU_SONG, 0, 0}, {PU_EDIT, 2, 0}, {PU_EDIT2, 2, 1}}; int dots = 1;
     punto_ui_sound(0, 0); for (uint32_t q = 0; q < NELEM(DOT); q++) { pu.page = DOT[q].page; p_frame(); for (uint32_t d = 0; d < DOT[q].dots; d++) dots &= at_px(234 - 9 * (DOT[q].dots - 1 - d), 194) == (d == DOT[q].at ? PU_ACC : PU_OFF); if (!DOT[q].dots) dots &= at_px(234, 194) == PU_LOW; dots &= at_px(3, 194) == PU_BG; }
     punto_ui_sound(0, 4); pu.page = PU_CHAR; p_frame(); dots &= at_px(216, 194) == PU_ACC && at_px(225, 194) == PU_OFF; pu.page = PU_EDIT; p_frame(); dots &= at_px(216, 194) == PU_OFF && at_px(225, 194) == PU_ACC; pu.page = PU_HOME;
     bad += pcheck("a page's name, and which of its button's it is", dots);
     /* the song, by its buttons */
-    #define SAID(t) (pu.say && !strcmp(pu.say, t))
     punto.req = PTQ_CLEAR_ALL; p_run(100); song.playing = 0; song.sel = 0; punto_song_reset(); p_run(1600); p_frame();
     punto.loop[0].len = 4; punto.loop[0].div = punto.loop[0].bars = 1; punto_scale_set(0, 2); song.g[G_BPM] = 120; p_tap(B_REC); p_run(5000); p_frame();
     int so = punto.loop[0].state == PT_PLAY && punto.lcm == 8; p_tap(B_SAVE); p_frame(); so &= pu.page == PU_SONG && pu.frame == 0; p_run(1600); p_frame(); shot("z0_song");
@@ -577,15 +687,16 @@ int main(int argc, char **argv)
     }
     pu.fx_lock = 0; pu.page = PU_SEQ; p_frame(); p_run(20);
     bad += pcheck(".. or another page, in the first pass or later", so);
-    so = TAKE(); p_tap(B_SEQ); p_turn(EN_K4, 1); p_tap(B_ENV); p_tap(B_ENV); p_tap(B_LFO); p_run(3000); so &= TAKING(); p_tap(B_PLAY); p_run(20); so &= !song.playing && punto.loop[0].state == PT_PLAY; punto.storto = 0;
-    p_tap(B_HOME); p_tap(B_SEQ); p_tap(B_PLAY); p_run(200); so &= punto.loop[0].state == PT_PLAY && song.playing && !song.rec; punto.req = PTQ_CLEAR_ALL; p_run(50); p_tap(B_REC); p_run(300); p_tap(B_HOME); p_run(50); so &= punto.loop[0].state == PT_COUNT;
-    bad += pcheck(".. the same page's button, Mantra, Storto do not end it; pages never start one, nor stop the count", so); one_pass = 1; punto.req = PTQ_CLEAR_ALL; p_run(100);
+    so = TAKE(); p_turn(EN_K4, 1); p_tap(B_ENV); p_tap(B_ENV); p_tap(B_LFO); p_run(3000); so &= TAKING(); p_tap(B_PLAY); p_run(20); so &= !song.playing && punto.loop[0].state == PT_PLAY; punto.storto = 0;
+    p_tap(B_HOME); p_tap(B_SEQ); p_tap(B_SEQ); p_tap(B_PLAY); p_run(200); so &= punto.loop[0].state == PT_PLAY && song.playing && !song.rec; punto.req = PTQ_CLEAR_ALL; p_run(50); p_tap(B_REC); p_run(300); p_tap(B_HOME); p_run(50); so &= punto.loop[0].state == PT_COUNT;
+    bad += pcheck(".. Mantra, Storto do not end it; pages never start one, nor stop the count", so); one_pass = 1; punto.req = PTQ_CLEAR_ALL; p_run(100);
     /* EDIT: whose sound it is, where the time was */
     static uint16_t row[4][240 * 32]; so = 1; pu.page = PU_HOME; p_frame(); uint16_t home[240 * 32]; memcpy(home, &host_screen[240 * 32], sizeof home);
     for (uint32_t q = 0; q < 4u; q++) { song.sel = (uint8_t)q; pu.page = PU_EDIT; p_run(60); p_frame(); memcpy(row[q], &host_screen[240 * 32], sizeof row[q]); shot(q == 0 ? "z9_edit_bass" : q == 1 ? "z9_edit_lead" : q == 2 ? "z9_edit_spec" : "z9_edit_klek");
         so &= memcmp(row[q], home, sizeof home) != 0; for (uint32_t p = 0; p < q; p++) so &= memcmp(row[q], row[p], sizeof row[q]) != 0; pu.page = PU_EDIT2; p_run(60); p_frame(); so &= !memcmp(row[q], &host_screen[240 * 32], sizeof row[q]); }
     song.sel = 0; pu.page = PU_HOME; p_frame(); so &= !memcmp(home, &host_screen[240 * 32], sizeof home);
     bad += pcheck("EDIT: the track's number and name in place of its time, on each of its pages; elsewhere the time", so);
+    bad += test_notes();
     /* the top line: SONG's note, the letter, then SEL ENV LFO ARP; all on, nothing touches */
     p_tap(B_HOME); punto.mantra = 1; punto.storto = 1; psong.on = 1; psong.cur = 0; p_press(B_SCL); fm1_in.buttons |= 1u << panel.btn[B_ARP]; pu.say = 0; pu.kk = 1; pu.kk_ms = fm1_ms; punto.klekiness = 100; p_frame(); shot("z7_icone");
     int gaps = 0, run = 0, clean = 1; for (uint32_t x = 0; x < 240; x++) { int k = 0; for (uint32_t y = 2; y < 25; y++) k |= at_px(x, y) != PU_BG; if (x < 118) { if (k) { gaps += run >= 2; run = 0; } else run++; } if (x == 116 || x == 117) clean &= !k; if (shots) putchar(k ? '#' : '.'); } if (shots) puts("");

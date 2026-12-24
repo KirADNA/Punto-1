@@ -4,11 +4,11 @@
 typedef struct { const char *name; uint16_t bg, ink, acc; } punto_theme_t;
 static const punto_theme_t PU_THEME[] = {
     {"GOLD", RGB(0x00, 0x00, 0x00), RGB(0xFF, 0xFF, 0xFF), RGB(0xF4, 0xB7, 0x1E)},
-    {"VAPOR", RGB(0x1A, 0x0B, 0x3A), RGB(0x9F, 0xF3, 0xFF), RGB(0xFF, 0x62, 0xC8)},
-    {"LAVA", RGB(0x19, 0x06, 0x03), RGB(0xFF, 0xE6, 0xD2), RGB(0xFF, 0x7A, 0x1A)},
-    {"ABYSS", RGB(0x03, 0x18, 0x2B), RGB(0xDF, 0xF4, 0xFF), RGB(0x2F, 0xD9, 0xC0)},
-    {"POCKET", RGB(0x0D, 0x24, 0x12), RGB(0xC9, 0xE3, 0x6B), RGB(0xF4, 0xFF, 0xD0)},
-    {"PAPER", RGB(0xF1, 0xEB, 0xDC), RGB(0x1C, 0x1A, 0x17), RGB(0xD9, 0x54, 0x1E)},
+    {"VAPOR", RGB(0x0C, 0x02, 0x20), RGB(0xC4, 0xFA, 0xFF), RGB(0xFF, 0x3D, 0xBE)},
+    {"LAVA", RGB(0x14, 0x02, 0x00), RGB(0xFF, 0xE8, 0xCC), RGB(0xFF, 0x5A, 0x00)},
+    {"ABYSS", RGB(0x00, 0x0A, 0x22), RGB(0xD6, 0xF4, 0xFF), RGB(0x00, 0xE8, 0xC6)},
+    {"POCKET", RGB(0x00, 0x12, 0x06), RGB(0xB4, 0xF0, 0x3C), RGB(0xFF, 0xFF, 0xF0)},
+    {"PAPER", RGB(0xFF, 0xFC, 0xF2), RGB(0x00, 0x00, 0x00), RGB(0xE0, 0x38, 0x00)},
 };
 _Static_assert(NELEM(PU_THEME) == PUNTO_THEMES, "every theme can be saved");
 static void punto_theme(uint32_t i)
@@ -16,9 +16,10 @@ static void punto_theme(uint32_t i)
     const punto_theme_t *t = &PU_THEME[i < NELEM(PU_THEME) ? i : 0u];
     ux.mono = 0;                                 /* (Melodee's black and white palette makes every colour gray) */
     pc.bg = t->bg; pc.ink = t->ink; pc.acc = t->acc;
-    pc.mid = ux_mix(t->bg, t->ink, 54);
-    pc.off = ux_mix(t->bg, t->ink, 31);
-    pc.low = ux_mix(t->bg, t->ink, 22);
+    i = i && i < NELEM(PU_THEME);                /* (colours look fainter than black and white on the synth's screen: their grays are further from the background) */
+    pc.mid = ux_mix(t->bg, t->ink, i ? 66 : 54);
+    pc.off = ux_mix(t->bg, t->ink, i ? 40 : 31);
+    pc.low = ux_mix(t->bg, t->ink, i ? 28 : 22);
 }
 
 static int32_t punto_root(int32_t v)             /* the whole part of the square root */

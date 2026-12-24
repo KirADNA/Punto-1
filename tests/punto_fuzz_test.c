@@ -24,6 +24,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
     mi_w++;
 }
 static uint64_t quanted;
+static uint32_t edits;
 static void always(void)                         /* true between any two blocks */
 {
     uint32_t k, busy = 0, m = 0;
@@ -107,6 +108,13 @@ static void gesture(void)
     static const uint8_t B[] = {B_REC, B_REC, B_REC, B_PLAY, B_HOME, B_SEQ, B_GLO, B_EDIT, B_FX, B_ARP, B_SCL, B_ENV, B_LFO, B_OCTDN, B_OCTUP, B_SAVE};
     static const char *const BN[] = {"REC", "REC", "REC", "PLAY", "HOME", "SEQ", "GLO", "EDIT", "FX", "ARP", "SEL", "ENV", "LFO", "OCT-", "OCT+", "SAVE"};
     uint32_t r = rnd(100), k;
+    if (!rnd(6)) {                               /* the notes, one by one */
+        pu.page = PU_NOTES; pu.fx_lock = 0; k = rnd(4); edits += pn.on;
+        int32_t n = rnd(4) ? (int32_t)rnd(7) - 3 : (int32_t)rnd(41) - 20;
+        host_enc[panel.enc[EN_K1 + k]] = n * panel.dir[EN_K1 + k];
+        snprintf(what, sizeof what, "NOTES, KNOB %u by %d", k + 1u, n);
+        return;
+    }
     if (!rnd(25)) { punto.quant = (uint8_t)rnd(PQ_N); snprintf(what, sizeof what, "QUANT %u", punto.quant); return; }
     if (!rnd(12)) { pu.page = PU_SONG; pu.fx_lock = 0; host_pressed |= 1u << panel.btn[B_SAVE]; snprintf(what, sizeof what, "SAVE on the SONG page"); if (rnd(2)) host_enc[panel.enc[EN_K1]] = (int32_t)rnd(5) - 2; return; }
     if (r < 34u) {
@@ -230,6 +238,6 @@ int main(int argc, char **argv)
     pu.intro = 2;
     run(100);
     for (seed = first; seed < first + n; seed++) { rs = seed * 2654435761u | 1u; episode(); }
-    printf("punto fuzz: %u episodes from %u: %u takes, %u s with three loops, %u blocks begun, %u screens drawn twice   %s\n", n, first, takes, full / (FS / CTL), blocks, redraws, bad_n ? "FAIL" : "ok");
+    printf("punto fuzz: %u episodes from %u: %u takes, %u s with three loops, %u blocks begun, %u screens drawn twice, %u turns in NOTES   %s\n", n, first, takes, full / (FS / CTL), blocks, redraws, edits, bad_n ? "FAIL" : "ok");
     return bad_n != 0;
 }
