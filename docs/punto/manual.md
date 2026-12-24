@@ -13,6 +13,8 @@ One loop can be in 7/8, another in 5/8, another in 4/4. They go round together, 
 
 The keys begin in **quarter tones**: from one key to the next there is half a semitone. You can choose another scale, a different one for each loop.
 
+It is inspired by **Angine de Poitrine**: their stacked loops, odd meters and quarter tones. It is an unofficial homage: the band is not involved in the project.
+
 PUNTO-1 is a modified version of Melodee: the sound engines are Melodee's, the interface and the way of playing are new. It is an independent project, not an official M-VAVE product.
 
 ### PUNTO-1's own words
@@ -26,8 +28,6 @@ PUNTO-1 is a modified version of Melodee: the sound engines are Melodee's, the i
 | Taglio | "Cut": only the first loop is left, while you hold the button |
 | Storto | "Crooked": Klek's accents move, the length stays the same |
 | Mantra | The loops change a little at each repeat, then go back to what they were |
-
-On the screen, FERMO means stopped.
 
 ## The first two minutes
 
@@ -47,7 +47,7 @@ On the screen, FERMO means stopped.
 From top to bottom:
 
 - **Icons.** The note and the letter of the block that plays, then quarter tone, Mantra, Storto and Taglio. They are yellow when the function is on. Notices appear on the right.
-- **Time and state.** The selected loop's time (for example 7/8 x2) and what it is doing: FERMO, PLAY, REC, OVERDUB. On the EDIT and NOTES pages there is the track's name.
+- **Time and state.** The selected loop's time (for example 7/8 x2) and what it is doing: FERMO (stopped), PLAY, REC, OVERDUB. On the EDIT and NOTES pages there is the track's name.
 - **The Punto's dots.** They fill up until the Punto. The number tells how many quarter notes are left.
 - **The four tracks.** Three loops and Klek, each with its own beats. An empty circle means that the track is silent for now.
 - **The page's name.** The dots on the right tell how many pages that button has, and which one you are on.
@@ -241,51 +241,44 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 
 PUNTO-1 comes without warranty: you install it at your own risk.
 
-## Known limits
-
-- The processor load on the real synth has not been measured yet.
-- The battery has only three levels, not a percentage.
-- With an external MIDI clock the swing does nothing, and the seconds to the Punto use the internal BPM.
-- Melodee's web editor is not meant for PUNTO-1.
-
 ## Changelog
 
-### 0.5 · 24 December 2026
+### 0.5
 
 - New NOTES page: the loop note by note, even while it plays.
 - The notes appear as you record them.
 - Two equal notes in the same place sound only once.
 - More contrast in the VAPOR, LAVA, ABYSS, POCKET and PAPER themes.
 
-### 0.4.2 · 24 December 2026
+### 0.4.2
 
 - QUANT: quantization on playback only, with triplets.
 - LIGHTS moves to the LOOK page.
 
-### 0.4.1 · 24 December 2026
+### 0.4.1
 
 - After the first trial on the synth: lights OFF, ACTIVE and ON.
 - The click follows the MASTER volume.
 - REC goes on until you press it again or change page.
 - EDIT shows the track's number and name.
 
-### 0.4 · 24 December 2026
+### 0.4
 
 - SONG: up to eight blocks, launched on the Punto or automatically.
 - New row of icons, with the block's letter.
 - Six bugs fixed.
 
-### 0.3 · 24 December 2026
+### 0.3
 
 - A scale for each loop, quarter tones to begin with.
 - Every page has a name.
 
-### 0.2 · 23 December 2026
+### 0.2
 
 - GLO held shows the battery.
 - MEMORY FULL notice and nine fixes.
 
-### 0.1 · 23 December 2026
+### 0.1
 
 - First version: three loops, the Punto, Klek, Taglio, Storto, Mantra, FX and six themes.
 

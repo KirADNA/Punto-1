@@ -13,6 +13,8 @@ Un giro può essere di 7/8, un altro di 5/8, un altro ancora di 4/4. Girano insi
 
 I tasti partono in **quarti di tono**: fra un tasto e il successivo c'è metà semitono. Si può scegliere un'altra scala, diversa per ogni giro.
 
+È ispirato agli **Angine de Poitrine**, ai loro giri sovrapposti, ai tempi dispari e ai quarti di tono. È un omaggio non ufficiale: la band non è coinvolta nel progetto.
+
 PUNTO-1 è una versione modificata di Melodee: i motori sonori sono i suoi, l'interfaccia e il modo di suonare sono nuovi. È un progetto indipendente, non un prodotto ufficiale M-VAVE.
 
 ### Le parole di PUNTO-1
@@ -239,51 +241,44 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 
 PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
-## Limiti noti
-
-- Il carico del processore sul synth vero non è ancora stato misurato.
-- La batteria ha solo tre livelli, non una percentuale.
-- Con un clock MIDI esterno lo swing non agisce, e i secondi al Punto usano i BPM interni.
-- L'editor web di Melodee non è pensato per PUNTO-1.
-
 ## Changelog
 
-### 0.5 · 24 dicembre 2026
+### 0.5
 
 - Nuova pagina NOTES: il giro nota per nota, anche mentre suona.
 - Le note si vedono mentre si registrano.
 - Due note uguali nello stesso punto suonano una volta sola.
 - Più contrasto nei temi VAPOR, LAVA, ABYSS, POCKET e PAPER.
 
-### 0.4.2 · 24 dicembre 2026
+### 0.4.2
 
 - QUANT: quantizzazione solo in ascolto, con le terzine.
 - LIGHTS passa sulla pagina LOOK.
 
-### 0.4.1 · 24 dicembre 2026
+### 0.4.1
 
 - Dopo la prima prova sul synth: luci OFF, ACTIVE e ON.
 - Il click segue il volume MASTER.
 - REC continua finché non si preme ancora o si cambia pagina.
 - EDIT mostra numero e nome della traccia.
 
-### 0.4 · 24 dicembre 2026
+### 0.4
 
 - SONG: fino a otto blocchi, lanciati sul Punto o in automatico.
 - Nuova riga di icone, con la lettera del blocco.
 - Sei difetti corretti.
 
-### 0.3 · 24 dicembre 2026
+### 0.3
 
 - Una scala per ogni giro, quarti di tono in partenza.
 - Ogni pagina ha un nome.
 
-### 0.2 · 23 dicembre 2026
+### 0.2
 
 - GLO tenuto mostra la batteria.
 - Avviso MEMORY FULL e nove correzioni.
 
-### 0.1 · 23 dicembre 2026
+### 0.1
 
 - Prima versione: tre giri, il Punto, Klek, Taglio, Storto, Mantra, FX e sei temi.
 

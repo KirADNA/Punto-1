@@ -22,13 +22,13 @@ header .big i { display: inline-block; width: .2em; height: .2em; margin: 0 .1em
 header p { margin: 5mm 0 0; color: #9a9a9a; font-size: 11pt; }
 header .dots { margin-bottom: 14mm; }
 nav { break-after: page; } nav a { display: block; padding: 1.7mm 0; border-bottom: 1px solid #2c2c2c; color: #fff; text-decoration: none; font-weight: 500; } nav span { float: right; color: #f4b71e; }
-h2 { font-size: 19pt; line-height: 1.15; font-weight: 600; color: #fff; margin: 11mm 0 4mm; break-after: avoid; }
+h2 { font-size: 19pt; line-height: 1.15; font-weight: 600; color: #fff; margin: 9mm 0 4mm; break-after: avoid; }
 h2::after { content: ""; display: block; height: 2.2mm; margin-top: 2.5mm;
   background: radial-gradient(circle at 1.1mm 1.1mm, #f4b71e .95mm, transparent 1.05mm) 0 0 / 4.2mm 2.2mm repeat-x; }
 .keep { break-inside: avoid; } .keep.new { break-before: page; } .keep.new h2 { margin-top: 0; }
-h3 { font-size: 11.5pt; font-weight: 600; color: #f4b71e; margin: 5mm 0 1.6mm; break-after: avoid; }
+h3 { font-size: 11.5pt; font-weight: 600; color: #f4b71e; margin: 4mm 0 1.4mm; break-after: avoid; }
 p { margin: 0 0 2.6mm; } strong { color: #fff; font-weight: 600; }
-ul, ol { margin: 0 0 3mm; padding-left: 5mm; } li { margin-bottom: 1.2mm; break-inside: avoid; } li::marker { color: #f4b71e; font-weight: 600; }
+ul, ol { margin: 0 0 3mm; padding-left: 5mm; } li { margin-bottom: .9mm; break-inside: avoid; } li::marker { color: #f4b71e; font-weight: 600; }
 table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 8.6pt; line-height: 1.4; }
 th { text-align: left; color: #9a9a9a; font-weight: 500; padding: 1mm 3mm 1mm 0; border-bottom: 1px solid #f4b71e; }
 td { padding: 1.4mm 3mm 1.4mm 0; border-bottom: 1px solid #2c2c2c; vertical-align: top; } td:first-child { color: #fff; font-weight: 500; white-space: nowrap; }
