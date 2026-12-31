@@ -41,6 +41,10 @@ If your FM-1 has another custom firmware, first read [Melodee's notes on switchi
 
 The PDF manuals, in English and Italian, are in [Releases](https://github.com/KirADNA/Punto-1/releases). Their text is here too: [English](docs/punto/manual.md), [Italian](docs/punto/manuale.md).
 
+## Changelog
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Build
 
 It is built like Melodee: see [BUILDING.md](BUILDING.md) for what you need, then
