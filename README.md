@@ -26,7 +26,7 @@ PUNTO-1 is a modified version of **[Melodee](https://github.com/keremimo/melodee
 
 ## Install
 
-> Version 0.6 has been tried on a real FM-1. 0.6.1 only changes the name it gives to update programs. You still install it at your own risk, without warranty.
+> Version 0.6.1 has been tried on a real FM-1. You still install it at your own risk, without warranty.
 
 1. **Make a backup** of your FM-1.
 2. Charge the battery and connect the synth with a USB data cable.
