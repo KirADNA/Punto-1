@@ -9,9 +9,10 @@
 #define PV_SCALES 85u                            /* after the rest, since v0.3: the loops' scales follow (Melodee's record has one for all) */
 #define PV_SONG 86u                              /* .. and since v0.4: how many blocks, which one is here, SONG; the blocks are in */
 #define PV_QUANT 87u                             /* .. and since v0.4.2: QUANT */
+#define PV_KLEK 88u                              /* .. and since v0.5.1: the blocks' Klekiness, in their pattern after all the rest of them */
 #define PV_BANK 15u                              /* .. this pattern of Klek's track, that nobody plays: four values a step */
 static pattern_t pv_song __attribute__((section(".pool")));
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u + 4u + 2u)
+#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u + 4u + 2u + 1u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 /* the blocks to pv_song, or from it: a value after the other, 0..127 */
 static void punto_save_one(uint32_t *i, int put, volatile uint8_t *v, uint32_t least, uint32_t max)
@@ -21,9 +22,10 @@ static void punto_save_one(uint32_t *i, int put, volatile uint8_t *v, uint32_t l
     else *v = (uint8_t)clamp(s->note[*i % 4u], (int32_t)least, (int32_t)max);
     ++*i;
 }
-static void punto_save_blocks(int put, uint32_t n)
+static void punto_save_blocks(int put, uint32_t n, int klek)       /* klek: they have a Klekiness each (else the one there is) */
 {
-    for (uint32_t b = 0, i = 0; b < n; b++) {
+    uint32_t b, i;
+    for (b = i = 0; b < n; b++) {
         pblock_t *q = &psong.b[b];
         for (uint32_t k = 0; k < NLOOP; k++) {
             ploop_t *l = &q->loop[k];
@@ -42,8 +44,11 @@ static void punto_save_blocks(int put, uint32_t n)
         punto_save_one(&i, put, &q->punti, 1, 99);
         punto_save_one(&i, put, &q->off, 0, 1);
     }
+    for (b = 0; b < n; b++)
+        if (klek) punto_save_one(&i, put, &psong.b[b].klek, 0, 100);
+        else psong.b[b].klek = punto.klekiness;
 }
-_Static_assert(NBLOCK * (NLOOP * 5u + 4u) <= NSTEP * 4u, "the blocks fit in a pattern");
+_Static_assert(NBLOCK * (NLOOP * 5u + 5u) <= NSTEP * 4u, "the blocks fit in a pattern");
 static uint32_t punto_save_slot(void)            /* PROJ_SLOTS: none yet */
 {
     uint32_t i, k;
@@ -106,9 +111,10 @@ static uint32_t punto_save(void)
     punto_save_put(&i, psong.on);
     punto_save_put(&i, PV_QUANT);
     punto_save_put(&i, punto.quant);
+    punto_save_put(&i, PV_KLEK);
     punto_song_keep();
     pattern_read(KLEK, PB_BLANK, &pv_song);      /* (blank) */
-    punto_save_blocks(1, psong.n);
+    punto_save_blocks(1, psong.n, 1);
     if (!pattern_write(KLEK, PV_BANK, &pv_song)) return 3;
     return project_save_as(slot, PV_NAME) ? 2u : 0u;
 }
@@ -175,7 +181,7 @@ static int punto_load(void)
         if (punto_save_get(&i, 127) == PV_QUANT) punto.quant = (uint8_t)punto_save_get(&i, PQ_N - 1u);
         if (n && n <= NBLOCK && cur < n && trk[0].pattern == cur && trk[1].pattern == cur && trk[2].pattern == cur) {
             pattern_read(KLEK, PV_BANK, &pv_song);
-            punto_save_blocks(0, n);
+            punto_save_blocks(0, n, punto_save_get(&i, 127) == PV_KLEK);
             psong.n = (uint8_t)n; psong.cur = (uint8_t)cur; psong.next = PB_NONE; psong.round = 0;
             psong.on = (uint8_t)on;
             j = 1;

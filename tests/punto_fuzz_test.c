@@ -62,6 +62,7 @@ static void always(void)                         /* true between any two blocks 
     full += punto.loop[0].state >= PT_PLAY && punto.loop[1].state >= PT_PLAY && punto.loop[2].state >= PT_PLAY;
     for (k = 0; k < NLOOP; k++) if (trk[k].pattern != psong.cur) fail("a loop from another block");
     if (trk[KLEK].pattern || !psong.n || psong.n > NBLOCK || psong.cur >= psong.n || (psong.next != PB_NONE && psong.next >= psong.n)) fail("no such block");
+    for (k = 0; k < psong.n; k++) if (psong.b[k].klek > 100u || punto.klekiness > 100u) fail("no such Klekiness");
     static uint8_t at; blocks += at != psong.cur && song.playing; at = psong.cur;
     if (busy > 1u) fail("two takes at once");
     if (m != punto.lcm) fail("the Punto's distance is wrong");

@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Manuale del firmware, versione 0.5
+Manuale del firmware, versione 0.5.1
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -107,9 +107,14 @@ Ogni giro ha la sua scala, e ogni tasto è la nota successiva della scala.
 |---|---|
 | 24 | Quarti di tono (quella iniziale) |
 | 12 | Semitoni, come un pianoforte |
+| MAJ, MIN, HARM | Maggiore, minore, minore armonica |
+| DOR, PHRY, MIX | Dorica, frigia, misolidia |
+| PEN, MPEN, BLUES | Pentatonica maggiore, pentatonica minore, blues |
 | RAST, BAYATI, HIJAZ, SABA, SIKAH | Scale di tradizione araba |
 | PELOG, SLEND | Pelog e Slendro, dal gamelan |
 | BOHL | Bohlen-Pierce |
+
+Da 24, KNOB 1 verso sinistra porta a 12 e alle scale classiche, verso destra alle altre scale. Le scale classiche partono da Do: per un'altra tonalità usa **KEY** su GLO.
 
 Dopo la registrazione la scala non si cambia più: bisogna prima cancellare il giro. **SEL** tenuto alza di un quarto di tono le note che cominciano mentre lo tieni, suonate da te o dal giro.
 
@@ -139,7 +144,7 @@ Premi **SEQ** una seconda volta. La pagina mostra il giro una battuta alla volta
 
 Klek entra quando il primo giro è chiuso. Divide la battuta in gruppi di due e di tre: 7/8 diventa 2+2+3. Con due giri o più prepara il Punto e lo segna.
 
-**ALGORITHM** regola la Klekiness. A 0 restano quasi solo le casse; a 50 tiene il tempo in modo semplice; a 100 fa tutto quello che sa fare. Le parti entrano poco alla volta.
+**ALGORITHM** regola la Klekiness. A 0 restano quasi solo le casse; a 50 tiene il tempo in modo semplice; a 100 fa tutto quello che sa fare. Le parti entrano poco alla volta. In un brano ogni blocco parte con la sua Klekiness: la imposti sulla pagina SONG.
 
 Per zittirlo abbassa il suo volume su HOME, KNOB 4.
 
@@ -211,18 +216,21 @@ QUANT cambia solo quello che senti: le note restano registrate come le hai suona
 
 ![Un blocco nuovo](img/song-nuovo.png) ![Due blocchi](img/song.png)
 
-Un brano ha fino a otto blocchi, da A a H. Ogni blocco ha i suoi tre giri con lunghezze e scale, e il suo Storto. Suoni, volumi, effetti e BPM sono comuni a tutti.
+Un brano ha fino a otto blocchi, da A a H. Ogni blocco ha i suoi tre giri con lunghezze e scale, il suo Storto e la sua Klekiness. Suoni, volumi, effetti e BPM sono comuni a tutti.
 
 | Manopola | Che cosa fa |
 |---|---|
 | KNOB 1 **BLOCK** | Sceglie il blocco; l'ultimo, **+**, ne crea uno nuovo |
-| KNOB 2 **PUNTI** | Quanti Punti dura il blocco, con i secondi accanto |
+| KNOB 2 **PUNTI** | Quanti Punti dura il blocco. Mentre giri, i secondi compaiono in alto a destra |
+| KNOB 3 **KLEK** | La Klekiness con cui parte il blocco, da 0 a 100 |
 | KNOB 3 **FROM** | Solo su **+**: blocco vuoto o copia |
 | KNOB 4 **ACTIVE** | Se SONG lo suona o lo salta |
 
 - **Creare**: vai su **+** e premi SAVE.
 - **Cambiare blocco**: da fermo si apre subito. Mentre suona, SAVE lo lancia al prossimo Punto; premendo ancora si annulla.
 - **Far scorrere il brano**: tieni **PLAY**. La nota in alto diventa gialla e i blocchi passano da soli, poi si ricomincia dal primo. La musica non si interrompe.
+
+**ALGORITHM** cambia la Klekiness solo dal vivo: quando entra un altro blocco, vale il livello di quel blocco. Se lo stesso blocco si ripete, resta quella che hai dal vivo. Una copia prende il livello del blocco copiato, un blocco vuoto parte da 50.
 
 Un blocco non si può eliminare: si può svuotare (REC tenuto 5 secondi) o disattivare con KNOB 4. Un blocco vuoto non si può lanciare mentre la musica va.
 
@@ -234,7 +242,7 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 
 1. **Fai un backup** del tuo FM-1 prima di installare.
 2. Carica la batteria e collega il synth con un cavo USB per dati.
-3. Installa il file **PUNTO-1-v0.5.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
+3. Installa il file **PUNTO-1-v0.5.1.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
 4. Non staccare il cavo e non spegnere finché non ha finito.
 
 > **Se qualcosa va storto:** spegni, tieni premuto **OCT−** da solo e riaccendi. Il synth entra in modalità aggiornamento e puoi installare di nuovo un firmware.
@@ -242,6 +250,12 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
 ## Changelog
+
+### 0.5.1
+
+- Nove scale classiche, oltre a quelle microtonali.
+- Ogni blocco del brano ha la sua Klekiness, su KNOB 3 della pagina SONG.
+- I secondi del blocco si leggono in alto a destra.
 
 ### 0.5
 

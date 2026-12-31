@@ -150,6 +150,19 @@ static void pn_new(track_t *t, const pn_shape_t *g, int32_t n)   /* a note in th
     pn.pick = (uint16_t)(free + 1u);
     pn.gone_cell = 0;
 }
+/* note n so many steps of t's scale away. The scales in microtones: a note is a step already; the classic ones: it is a
+ * semitone, and those of the scale are walked (a note outside it goes to the nearest that way) */
+static uint32_t pn_step(const track_t *t, int32_t n, int32_t by)
+{
+    uint32_t mask = micro_active(t) || t->p[P_QUANT] != Q_ALL ? 0xFFFu : scale_mask(t);
+    int32_t to = n, d = by > 0 ? 1 : -1;
+    for (; by; by -= d) {
+        do to += d; while (to >= 0 && to <= 127 && !((mask >> ((to + 120 - t->p[P_ROOT]) % 12)) & 1u));
+        if (to < 0 || to > 127) break;
+        n = to;
+    }
+    return (uint32_t)n;
+}
 static void pn_edit(const pn_shape_t *g, int32_t move, int32_t pitch, int32_t len)
 {
     track_t *t = &trk[g->k];
@@ -173,7 +186,7 @@ static void pn_edit(const pn_shape_t *g, int32_t move, int32_t pitch, int32_t le
         }
         pn_last(&r, pn_len_of(g, (uint32_t)clamp(to, 1, most < 1 ? 1 : most)), g->unit);
     }
-    if (pitch) recorded_set_note(&r, (uint32_t)clamp((int32_t)recorded_note(&r) + pitch, 0, 127));
+    if (pitch) recorded_set_note(&r, pn_step(t, (int32_t)recorded_note(&r), pitch));
     if (move) {
         at = pn_on(t, i);
         to = (int32_t)pn_near(g, at); from = pn_at(g, (uint32_t)to);

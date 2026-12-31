@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PUNTO-1: the song (included by punto.c).
  *
- * A song is up to eight blocks, A to H, each with three loops of its own (notes, lengths, scales) and Storto. The sounds,
+ * A song is up to eight blocks, A to H, each with three loops of its own (notes, lengths, scales), Storto and the
+ * Klekiness it begins with (ALGORITHM moves it live, until another block comes; the block keeps its own). The sounds,
  * the volumes, the effects and the tempo are everybody's. Block b's notes are in Melodee's pattern b of the loops'
  * tracks; the rest of it is here, but for the block that plays: that is in punto itself, and comes here when it leaves.
  *
@@ -57,6 +58,7 @@ static void punto_song_to(uint32_t n)
     psong.round = 0;
     punto.lead = b->lead;
     punto.storto = b->storto;
+    punto.klekiness = b->klek;
     punto_lcm();
 }
 /* before the loops advance by n: the Punto, if it is on the way, may be another block's. The new loops are put where the
@@ -122,12 +124,14 @@ static uint32_t punto_song_add(int copy, uint32_t punti)
         for (k = 0; k < NLOOP; k++) { punto_song_copy(&b->loop[k], &psong.b[from].loop[k]); b->scale[k] = psong.b[from].scale[k]; }
         b->lead = psong.b[from].lead;
         b->storto = psong.b[from].storto;
+        b->klek = psong.b[from].klek;
         pattern_unguard(f);
         if (!punto_song_fill(from, to)) { punto_song_fill(PB_BLANK, to); return 1; }
     } else {
         static const ploop_t NEW = {PT_EMPTY, 8, 1, 1, 8};
         for (k = 0; k < NLOOP; k++) { punto_song_copy(&b->loop[k], &NEW); b->scale[k] = PUNTO_SCALE_NEW; }
         b->lead = b->storto = 0;
+        b->klek = 50;
     }
     b->punti = (uint8_t)punti;
     b->off = 0;
@@ -138,7 +142,7 @@ static void punto_song_reset(void)               /* one block, the one there is;
 {
     uint32_t b, k, was = trk[0].pattern;
     psong.n = 1; psong.cur = psong.on = psong.round = 0; psong.next = PB_NONE;
-    psong.b[0].punti = 1; psong.b[0].off = 0;
+    psong.b[0].punti = 1; psong.b[0].off = 0; psong.b[0].klek = punto.klekiness;
     if (was) {
         punto_song_fill(was, 0);
         for (k = 0; k < NLOOP; k++) pattern_apply(&trk[k], 0);

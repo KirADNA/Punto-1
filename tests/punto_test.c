@@ -589,7 +589,9 @@ static int test_song(void)
     request(PTQ_PLAY); for (uint32_t i = 0; i < 50; i++) block();
     psong.next = 0; block(); ok &= psong.next == PB_NONE && psong.cur == 1;
     bad += check(".. taken back it does not; nor once stopped", ok);
-    ok = !punto_song_add(0, 1) && punto_song_open(2) && psong.cur == 2 && punto.loop[0].state == PT_EMPTY && !punto.lcm && !notes_kept() && punto_scale(0) == PUNTO_SCALE_NEW;
+    punto.klekiness = 80; psong.b[1].klek = 33; ok = !punto_song_add(1, 1) && psong.b[2].klek == 33 && punto.klekiness == 80; psong.n = 2; punto_song_fill(PB_BLANK, 2); psong.b[1].klek = 50;
+    bad += check("a copy has its block's Klekiness, not the one heard", ok);
+    ok = !punto_song_add(0, 1) && psong.b[2].klek == 50 && punto_song_open(2) && punto.klekiness == 50 && psong.cur == 2 && punto.loop[0].state == PT_EMPTY && !punto.lcm && !notes_kept() && punto_scale(0) == PUNTO_SCALE_NEW;
     punto_scale_set(0, 6); punto.loop[0].len = 5; song.sel = 0; now8 = counted = 0; request(PTQ_REC); ok &= !punto_song_open(0); zero();
     ok &= !punto_song_open(0);
     for (uint32_t k = 0; k < 5; k++) note(70 + k, k + 0.02, k + 0.5);

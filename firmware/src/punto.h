@@ -50,6 +50,7 @@ static struct {
 typedef struct {
     ploop_t loop[NLOOP];
     uint8_t scale[NLOOP], lead, storto;
+    volatile uint8_t klek;               /* the Klekiness it begins with; ALGORITHM moves only what is heard */
     volatile uint8_t punti, off;         /* how many Punti it lasts in SONG; SONG passes over it */
 } pblock_t;
 static struct {
@@ -57,7 +58,7 @@ static struct {
     volatile uint8_t n, cur;             /* blocks there are; the one in punto now */
     volatile uint8_t next, on;           /* launched by hand, for the next Punto (PB_NONE); SONG: from block to block */
     volatile uint8_t round;              /* whole rounds, from Punto to Punto, this one has had */
-} psong = {.n = 1, .next = PB_NONE, .b = {[0] = {.punti = 1}}};
+} psong = {.n = 1, .next = PB_NONE, .b = {[0] = {.klek = 50, .punti = 1}}};
 /* the loop being recorded, or about to be (NLOOP: none). One at a time, and it stays the selected one */
 static uint32_t punto_busy(void)
 {

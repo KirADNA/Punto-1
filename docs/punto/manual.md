@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Firmware manual, version 0.5
+Firmware manual, version 0.5.1
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -107,9 +107,14 @@ Each loop has its own scale, and each key is the scale's next note.
 |---|---|
 | 24 | Quarter tones (the initial one) |
 | 12 | Semitones, like a piano |
+| MAJ, MIN, HARM | Major, minor, harmonic minor |
+| DOR, PHRY, MIX | Dorian, Phrygian, Mixolydian |
+| PEN, MPEN, BLUES | Major pentatonic, minor pentatonic, blues |
 | RAST, BAYATI, HIJAZ, SABA, SIKAH | Scales of the Arab tradition |
 | PELOG, SLEND | Pelog and Slendro, from the gamelan |
 | BOHL | Bohlen-Pierce |
+
+From 24, KNOB 1 to the left leads to 12 and the classic scales, to the right to the other scales. The classic scales begin on C: for another key use **KEY** on GLO.
 
 After recording, the scale can no longer change: clear the loop first. **SEL** held raises by a quarter tone the notes that begin while you hold it, whether played by you or by the loop.
 
@@ -139,7 +144,7 @@ Press **SEQ** a second time. The page shows the loop one bar at a time; the stri
 
 Klek comes in when the first loop is closed. He divides the bar into groups of two and three: 7/8 becomes 2+2+3. With two loops or more he builds up to the Punto and marks it.
 
-**ALGORITHM** sets the Klekiness. At 0 almost only the kicks are left; at 50 he keeps plain time; at 100 he does everything he can. The parts come in little by little.
+**ALGORITHM** sets the Klekiness. At 0 almost only the kicks are left; at 50 he keeps plain time; at 100 he does everything he can. The parts come in little by little. In a piece each block begins with its own Klekiness: you set it on the SONG page.
 
 To silence him, turn his volume down on HOME, KNOB 4.
 
@@ -211,18 +216,21 @@ QUANT only changes what you hear: the notes stay recorded as you played them, an
 
 ![A new block](img/song-nuovo.png) ![Two blocks](img/song.png)
 
-A piece has up to eight blocks, from A to H. Each block has its own three loops with their lengths and scales, and its own Storto. Sounds, volumes, effects and BPM are shared by all.
+A piece has up to eight blocks, from A to H. Each block has its own three loops with their lengths and scales, its own Storto and its own Klekiness. Sounds, volumes, effects and BPM are shared by all.
 
 | Knob | What it does |
 |---|---|
 | KNOB 1 **BLOCK** | Chooses the block; the last one, **+**, creates a new one |
-| KNOB 2 **PUNTI** | How many Punti the block lasts, with the seconds beside it |
+| KNOB 2 **PUNTI** | How many Punti the block lasts. As you turn, the seconds appear at the top right |
+| KNOB 3 **KLEK** | The Klekiness the block begins with, from 0 to 100 |
 | KNOB 3 **FROM** | Only on **+**: empty block or copy |
 | KNOB 4 **ACTIVE** | Whether SONG plays it or skips it |
 
 - **Creating**: go to **+** and press SAVE.
 - **Changing block**: when stopped it opens at once. While playing, SAVE launches it at the next Punto; pressing again cancels.
-- **Letting the piece run**: hold **PLAY**. The note at the top turns yellow and the blocks follow one another, then start again from the first. The music is not interrupted.
+- **Letting the piece run**: hold **PLAY**. The note at the top turns yellow and the blocks follow one another, then start again. The music never stops.
+
+**ALGORITHM** changes the Klekiness live only: another block brings its own level, the same block repeating keeps the live one. A copy takes the copied block's level, an empty block begins at 50.
 
 A block cannot be deleted: you can empty it (REC held for 5 seconds) or switch it off with KNOB 4. An empty block cannot be launched while the music plays.
 
@@ -234,7 +242,7 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 
 1. **Make a backup** of your FM-1 before installing.
 2. Charge the battery and connect the synth with a USB data cable.
-3. Install the file **PUNTO-1-v0.5.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
+3. Install the file **PUNTO-1-v0.5.1.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
 4. Do not unplug the cable or switch off until it has finished.
 
 > **If something goes wrong:** switch off, hold **OCT−** alone and switch on again. The synth goes into update mode and you can install a firmware again.
@@ -242,6 +250,12 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 PUNTO-1 comes without warranty: you install it at your own risk.
 
 ## Changelog
+
+### 0.5.1
+
+- Nine classic scales, besides the microtonal ones.
+- Each block of the piece has its own Klekiness, on KNOB 3 of the SONG page.
+- The block's seconds are shown at the top right.
 
 ### 0.5
 

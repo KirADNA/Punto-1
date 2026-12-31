@@ -23,9 +23,16 @@
  * scale can only change while the loop is empty. A loop from before there were scales has QNT OFF: the twelve semitones. */
 static const struct { uint8_t id; const char *name, *full; } PUNTO_SCALE[] = {
     {0, "12", "SEMITONES"}, {31, "24", "1/4 TONES"}, {64, "RAST", "RAST"}, {65, "BAYATI", "BAYATI"}, {66, "HIJAZ", "HIJAZ"},
-    {67, "SABA", "SABA"}, {69, "SIKAH", "SIKAH"}, {61, "PELOG", "PELOG"}, {60, "SLEND", "SLENDRO"}, {62, "BOHL", "BOHLEN-P."}};
+    {67, "SABA", "SABA"}, {69, "SIKAH", "SIKAH"}, {61, "PELOG", "PELOG"}, {60, "SLEND", "SLENDRO"}, {62, "BOHL", "BOHLEN-P."},
+    {1, "MAJ", "MAJOR"}, {2, "MIN", "MINOR"}, {7, "HARM", "HARM. MINOR"}, {3, "DOR", "DORIAN"}, {8, "PHRY", "PHRYGIAN"}, {4, "MIX", "MIXOLYDIAN"},
+    {5, "PEN", "MAJOR PENTA."}, {6, "MPEN", "MINOR PENTA."}, {12, "BLUES", "BLUES"}};       /* (last: a save keeps places on this list) */
 #define PUNTO_SCALES (sizeof PUNTO_SCALE / sizeof PUNTO_SCALE[0])
 #define PUNTO_SCALE_NEW 1u                       /* an empty loop's: quarter tones */
+#define PUNTO_SCALE_CLASSIC 10u                  /* from here on: the twelve tones' own scales */
+/* the knob's way through the list: the classic ones before 12, from the last back to the first, then the rest as it is.
+ * Its own inverse is punto_scale_at */
+static uint32_t punto_scale_place(uint32_t n) { return n < PUNTO_SCALE_CLASSIC ? n + PUNTO_SCALES - PUNTO_SCALE_CLASSIC : PUNTO_SCALES - 1u - n; }
+static uint32_t punto_scale_at(uint32_t place) { return place >= PUNTO_SCALES - PUNTO_SCALE_CLASSIC ? place + PUNTO_SCALE_CLASSIC - PUNTO_SCALES : PUNTO_SCALES - 1u - place; }
 static uint32_t punto_scale(uint32_t k)          /* loop k's place on the list */
 {
     uint32_t i;

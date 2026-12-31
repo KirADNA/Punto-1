@@ -105,20 +105,24 @@ int main(void)
     off_and_on(); whole &= punto_load() && same(139);
     bad += scheck("forty saves: always the same slot, the last one", whole && punto_save_slot() == 1);
     /* a song: A as it was, B its copy, C of its own, saved while it is on C, and again from B */
-    (void)punto_song_add(1, 7); (void)punto_song_add(0, 99); psong.on = 1; psong.b[1].off = 1; psong.b[0].punti = 3;
+    (void)punto_song_add(1, 7); (void)punto_song_add(0, 99); psong.on = 1; psong.b[1].off = 1; psong.b[0].punti = 3; psong.b[0].klek = 0; psong.b[1].klek = 100; psong.b[2].klek = 41;
     (void)punto_song_open(2); punto_scale_set(1, 7); punto.loop[1].len = 9; punto.loop[1].bars = 2; punto.loop[1].div = 0; punto_wipe(1); punto.loop[1].state = PT_PLAY; punto.lead = 1; punto_lcm(); punto.storto = 2;
-    whole = !punto_save(); off_and_on(); whole &= punto_load() && psong.n == 3 && psong.cur == 2 && psong.on && psong.b[0].punti == 3 && psong.b[1].punti == 7 && psong.b[2].punti == 99 && !psong.b[0].off && psong.b[1].off && !psong.b[2].off;
+    whole = !punto_save(); off_and_on(); punto.klekiness = 3; psong.b[0].klek = psong.b[1].klek = psong.b[2].klek = 9; whole &= punto_load() && psong.b[0].klek == 0 && psong.b[1].klek == 100 && psong.b[2].klek == 41 && psong.n == 3 && psong.cur == 2 && psong.on && psong.b[0].punti == 3 && psong.b[1].punti == 7 && psong.b[2].punti == 99 && !psong.b[0].off && psong.b[1].off && !psong.b[2].off;
     whole &= punto.loop[0].state == PT_EMPTY && punto.loop[1].state == PT_PLAY && punto_scale(1) == 7 && punto.lcm == 72 && punto.storto == 2 && punto.lead == 1 && punto_song_lcm(0) == 280 && punto_song_lcm(1) == 280;
     bad += scheck("a song of three blocks: back on the one it was left on", whole);
+    { uint32_t i = PV_N - 1u; punto_save_put(&i, 0); punto_save_blocks(1, 3, 1); project_save_as(punto_save_slot(), PV_NAME); }
+    uint32_t heard = punto.klekiness; off_and_on(); punto.klekiness = 7; whole = punto_load() && psong.n == 3 && punto.klekiness == heard && psong.b[0].klek == heard && psong.b[1].klek == heard && psong.b[2].klek == heard && psong.b[2].punti == 99;
+    bad += scheck("a song saved by v0.5: every block has the Klekiness there was", whole);
+    punto.klekiness = psong.b[0].klek = psong.b[1].klek = psong.b[2].klek = 73;
     (void)punto_song_open(1); whole = punto.lcm == 280 && punto_scale(0) == 6 && punto_scale(2) == 9 && punto.storto == 1 && punto.lead == 2 && recording_head[NPAT + 1] == RECORD_MAX && recording_head[1] < RECORD_MAX;
     whole &= !punto_save(); off_and_on(); whole &= punto_load() && psong.cur == 1 && punto_song_open(0) && punto.lcm == 280 && punto.loop[0].bars == 4;
     uint32_t each = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) each += recorded_owner(&recording[i]) % NPAT < 2u ? 1u : 100u;
     whole &= each == 6; seq_start(); run_until(4); whole &= song.playing != 0; seq_stop(); hush();
     bad += scheck(".. each with its notes, scales, lengths and Storto", whole);
-    { uint32_t i = PV_N - 6u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_N - 7u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && psong.n == 1 && psong.cur == 0 && !trk[0].pattern && punto.loop[0].state == PT_PLAY && !punto.quant; punto.quant = PQ_8T; whole &= same(139);
     bad += scheck("saved again by a version without the song: the block it had, and only that", whole);
-    { uint32_t i = PV_N - 10u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_N - 11u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
     whole &= punto.quant == PQ_OFF;
     bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);

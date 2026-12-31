@@ -144,7 +144,10 @@ static int test_notes(void)
     bad += pcheck("MOVE: onto the grid, along it, never out of the loop", ok);
     p_turn(EN_K3, 5); ok = recorded_note(&recording[i64]) == 69; p_turn(EN_K3, -2); ok &= recorded_note(&recording[i64]) == 67; char nm[8]; pn_name(nm, t, &recording[i64]); ok &= !strcmp(nm, "G4"); punto_key = 2; pn_name(nm, t, &recording[i64]); ok &= !strcmp(nm, "A4"); punto_key = 0;
     punto_scale_set(0, 1); pn_name(nm, t, &recording[i64]); ok &= strchr(nm, '+') != 0; r = recording[i64]; recorded_set_note(&r, 66); pn_name(nm, t, &r); ok &= !strchr(nm, '+'); punto_scale_set(0, 0);
-    bad += pcheck("PITCH: up and down the scale; its name as it sounds, quarter tones too", ok);
+    { uint32_t was = recorded_note(&recording[i64]); static const uint8_t UP[] = {68, 70, 72, 74, 75, 77}; punto_scale_set(0, 11);       /* C minor, from G */
+      for (uint32_t q = 0; q < NELEM(UP); q++) { p_turn(EN_K3, 1); ok &= recorded_note(&recording[i64]) == UP[q]; } p_turn(EN_K3, -6); ok &= was == 67 && recorded_note(&recording[i64]) == 67;
+      p_turn(EN_K3, 90); ok &= recorded_note(&recording[i64]) == 127; p_turn(EN_K3, -180); ok &= recorded_note(&recording[i64]) == 0; punto_scale_set(0, 0); p_turn(EN_K3, 67); ok &= recorded_note(&recording[i64]) == 67; }
+    bad += pcheck("PITCH: up and down the scale, the classic ones too; its name as it sounds, quarter tones too", ok);
     p_turn(EN_K4, 2); ok = pn_len(t, i64) == 4 * PT_TICK; p_turn(EN_K4, -3); ok &= pn_len(t, i64) == PT_TICK; p_turn(EN_K4, -1); ok &= pn_len(t, i64) == PT_TICK / 2; shot("n5_corta"); p_turn(EN_K4, 1); ok &= pn_len(t, i64) == PT_TICK; p_turn(EN_K4, 60); ok &= pn_len(t, i64) == 16 * PT_TICK; p_turn(EN_K4, -14); ok &= pn_len(t, i64) == 2 * PT_TICK;
     bad += pcheck("LEN: 1/32, then a sixteenth at a time, up to the loop's own", ok);
     p_turn(EN_K4, -9); ok = !pn.pick && pn.cell == 4 && kept() == 4; shot("n7_off"); p_turn(EN_K4, 1); ok &= pn.pick && kept() == 5 && recorded_note(&recording[pn.pick - 1u]) == 67 && pn_on(t, pn.pick - 1u) == 4 * PT_TICK && pn_len(t, pn.pick - 1u) == PT_TICK;
@@ -623,7 +626,10 @@ int main(int argc, char **argv)
     for (uint32_t q = 0; q < 2; q++) { fm1_in.notes = host_notes = 1u << (10 + q); p_run(30); static int32_t was; int32_t now = 0; for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].active && trk[0].v[v].gate) now = trk[0].v[v].pitch16; sc &= !q || now == was + 8; was = now; fm1_in.notes = 0; p_run(400); }
     bad += pcheck("as it begins, a key is a quarter tone from the next, through the real keys", sc);
     p_tap(B_SEQ); p_turn(EN_K1, 1); sc = punto_scale(0) == 2 && punto_scale(1) == 1 && pu.say && !strcmp(pu.say, "RAST"); shot("y0_scala");
-    p_turn(EN_K1, 50); sc &= punto_scale(0) == PUNTO_SCALES - 1; p_turn(EN_K1, -50); sc &= !punto_scale(0) && trk[0].p[P_QUANT] == Q_ALL; p_turn(EN_K1, 2);
+    p_turn(EN_K1, 50); sc &= punto_scale(0) == 9; p_turn(EN_K1, -50); sc &= punto_scale(0) == 18 && trk[0].p[P_QUANT] == Q_ALL; shot("y0_blues");
+    { static const uint8_t KEY[] = {7, 8, 9, 10, 11, 12, 13, 14}, IS[] = {60, 62, 63, 65, 67, 68, 70, 72}; p_turn(EN_K1, 7); sc &= punto_scale(0) == 11;      /* minor: 7 is the key of C */
+      for (uint32_t q = 0; q < NELEM(KEY); q++) { fm1_in.notes = host_notes = 1u << KEY[q]; p_run(30); int32_t now = 0; for (uint32_t v = 0; v < NVOICE; v++) if (trk[0].v[v].active && trk[0].v[v].gate) now = trk[0].v[v].pitch16; if (now != IS[q] * 16) { sc = 0; printf("  key %u: %d\n", KEY[q], now); } fm1_in.notes = 0; p_run(400); } p_turn(EN_K1, -50); }
+    { static const uint8_t WAY[] = {17, 16, 15, 14, 13, 12, 11, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9}; for (uint32_t q = 0; q < NELEM(WAY); q++) { p_turn(EN_K1, 1); sc &= punto_scale(0) == WAY[q]; } } p_turn(EN_K1, -7);
     punto.loop[0].len = 4; punto.loop[0].div = punto.loop[0].bars = 1; song.g[G_BPM] = 120; p_tap(B_REC); p_run(20); p_turn(EN_K1, 3); sc &= punto_scale(0) == 2 && pu.say && !strcmp(pu.say, "SCALE LOCKED"); p_run(8000); p_frame(); p_turn(EN_K1, 3); sc &= punto.loop[0].state == PT_PLAY && punto_scale(0) == 2; shot("y1_scala");
     p_turn(EN_SELECT, 3); p_turn(EN_K1, 2); sc &= punto_scale(0) == 2 && punto_scale(1) == 1 && trk[KLEK].p[P_QUANT] == Q_OFF; p_turn(EN_SELECT, -3);
     punto.req = PTQ_CLEAR; p_run(100); p_turn(EN_K1, 1); sc &= punto_scale(0) == 3;
@@ -654,6 +660,16 @@ int main(int argc, char **argv)
     p_turn(EN_K1, -5); so = pu.frame == 0; p_turn(EN_K4, -1); so &= psong.b[0].off; p_turn(EN_K1, 1); p_turn(EN_K4, -1); so &= psong.b[1].off; p_turn(EN_K1, 1); p_turn(EN_K4, -1); so &= SAID("LAST ACTIVE") && !psong.b[2].off; p_turn(EN_K1, -1); p_turn(EN_K4, 1); so &= !psong.b[1].off; shot("z6_song_off");
     p_turn(EN_K2, 60); so &= psong.b[1].punti > 40; p_turn(EN_K2, -90); so &= psong.b[1].punti == 1;
     bad += pcheck("KNOB 2 its Punti, KNOB 4 on and off, one always on", so);
+    /* each block's Klekiness: here block 0 plays, 1 is looked at */
+    { uint32_t c = psong.cur, o = c ? 0u : 1u; so = c < 2u && song.playing; p_run(1600); p_frame(); p_turn(EN_K1, -9); if (c) p_turn(EN_K1, 1);
+      p_turn(EN_ALGO, 5); so &= pu.frame == c && punto.klekiness == 55 && psong.b[c].klek == 50; p_turn(EN_K3, 3); so &= psong.b[c].klek == 53 && punto.klekiness == 53;
+      p_turn(EN_K1, o ? 1 : -1); p_turn(EN_K3, 20); int up = psong.b[o].klek; so &= pu.frame == o && up > 60 && punto.klekiness == 53; p_run(1600); p_frame(); shot("z7_song_klek");
+      p_turn(EN_K3, 100); so &= psong.b[o].klek == 100; p_turn(EN_K3, -200); so &= psong.b[o].klek == 0; p_turn(EN_K3, 7); int low = psong.b[o].klek;
+      p_turn(EN_K2, 1); so &= SAID(o ? "B: 2s" : "A: 2s"); shot("z7_song_secondi"); p_turn(EN_K2, -1); so &= SAID(o ? "B: 1s" : "A: 1s"); p_turn(EN_ALGO, 9); so &= punto.klekiness > 53;
+      psong.next = (uint8_t)o; p_run(4500); p_frame(); so &= psong.cur == o && punto.klekiness == low && psong.b[c].klek == 53; p_turn(EN_ALGO, 30); int live = punto.klekiness; p_run(9000); p_frame(); so &= live > low && punto.klekiness == live;
+      psong.next = (uint8_t)c; p_run(4500); p_frame(); so &= psong.cur == c && punto.klekiness == 53 && psong.b[o].klek == low;
+      psong.b[c].klek = psong.b[o].klek = punto.klekiness = 50; p_turn(EN_K1, -9); p_turn(EN_K1, 1); }
+    bad += pcheck("KNOB 3: the Klekiness a block begins with; ALGORITHM is live, till another block comes; the seconds at the top", so);
     p_tap(B_PLAY); p_run(1600); p_frame(); so = !song.playing && pu.frame == psong.cur; p_turn(EN_K1, 5); so &= psong.cur == 1 && pu.frame == 3; p_turn(EN_K1, -1); so &= psong.cur == 2 && pu.frame == 2 && punto.loop[0].state == PT_EMPTY && punto_scale(0) == 1; p_turn(EN_K1, -2); so &= psong.cur == 0 && punto_scale(0) == 2 && punto.lcm == 8;
     bad += pcheck("stopped: KNOB 1 opens them at once", so);
     /* the buttons together: none does another's work */
