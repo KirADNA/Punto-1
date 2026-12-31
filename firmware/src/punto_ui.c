@@ -24,7 +24,7 @@
  *           KNOB 2 the selected loop's beats a bar (not while recording), KNOB 3 what a beat lasts, 1/4 1/8 1/16
  *           (only while the loop is empty). SEQ again: NOTES, the loop note by note (punto_notes.c). At the top right: how often the Punto comes, or would with this loop
  *   GLO     KNOB 1 the grid the loops are heard on: OFF as they were played (punto_quant_on), KNOB 2 the swing, KNOB 3 the key,
- *           semitones up or down for the loops and the keyboard, KNOB 4 the tempo
+ *           the note where C was, from the G below to the F# above, for the loops and the keyboard, KNOB 4 the tempo
  *           GLO again: KNOB 1 the theme, KNOB 2 the toy, KNOB 3 the lights: OFF, ACTIVE (the keyboard, and the buttons that
  *           are doing something), ON (all of them); again: the credits
  *           held 0.6 s: what is left in the battery, and the page stays the one it was
@@ -335,7 +335,7 @@ static PU_APART void punto_ui_input(void)
     } else if (page == PU_GLO) {
         if (s[EN_K1]) punto.quant = (uint8_t)punto_turn(EN_K1, s[EN_K1], punto.quant, PQ_OFF, PQ_N - 1, 0);
         if (s[EN_K2]) punto.swing = (uint8_t)punto_turn(EN_K2, s[EN_K2], punto.swing, 0, 100, 100);
-        if (s[EN_K3]) punto_key = (int8_t)punto_turn(EN_K3, s[EN_K3], punto_key, -12, 12, 0);
+        if (s[EN_K3]) punto_key = (int8_t)punto_turn(EN_K3, s[EN_K3], punto_key, PK_LOW, PK_HIGH, 0);
         punto_ui_knob(EN_K4, s[EN_K4], &song.g[G_BPM], &GP[G_BPM]);
     } else if (page == PU_LOOK) {
         if (s[EN_K1]) punto.theme = (uint8_t)punto_turn(EN_K1, s[EN_K1], punto.theme, 0, (int32_t)NELEM(PU_THEME) - 1, 0);
@@ -911,8 +911,7 @@ static void punto_ui_frame(void)
     else if (page == PU_GLO) {
         str_cpy(v[0], PU_QUANT[punto.quant % PQ_N], 8);
         fmt_int(v[1], punto.swing);
-        if (punto_key > 0) v[2][0] = '+';
-        fmt_int(v[2] + (punto_key > 0), punto_key);
+        str_cpy(v[2], N_NOTE[(punto_key + 12) % 12], 4);
         fmt_int(v[3], song.g[G_BPM]);
     }
     else if (page == PU_SONG) {

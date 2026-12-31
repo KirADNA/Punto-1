@@ -148,7 +148,8 @@ static int punto_load(void)
     punto.turn = 0;
     punto.mantra = (uint8_t)punto_save_get(&i, 1);
     punto.swing = (uint8_t)punto_save_get(&i, 100);
-    punto_key = (int8_t)((int32_t)punto_save_get(&i, 24) - 12);
+    int32_t key = (int32_t)punto_save_get(&i, 24) - 12;     /* (up to v0.5.2 an octave each way: the same note, nearer) */
+    punto_key = (int8_t)(key < PK_LOW ? key + 12 : key > PK_HIGH ? key - 12 : key);
     punto.lights = (uint8_t)punto_save_get(&i, 2);
     punto.theme = (uint8_t)punto_save_get(&i, PUNTO_THEMES - 1u);
     punto.toy = (uint8_t)punto_save_get(&i, PUNTO_TOYS - 1u);

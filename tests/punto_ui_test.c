@@ -285,7 +285,9 @@ int main(int argc, char **argv)
     p_tap(B_GLO); p_tap(B_HOME); p_tap(B_GLO);
     p_turn(EN_K1, 1); shot("1a_quant"); glo &= punto_ui_page() == PU_GLO && punto.quant == PQ_16; p_turn(EN_K1, 2); shot("1a_terzine"); glo &= punto.quant == PQ_16T; p_turn(EN_K1, 9); glo &= punto.quant == PQ_8T; p_turn(EN_K1, -9); glo &= punto.quant == PQ_OFF && punto.lights == PL_ACTIVE;
     p_turn(EN_K2, 9); p_turn(EN_K3, 3); shot("1b_glo"); glo &= punto.swing > 0 && punto_key == 3;
-    p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -12; p_turn(EN_K3, 60); glo &= punto_key == 12;
+    p_turn(EN_K3, -30); shot("1c_glo"); glo &= punto_key == -5;
+    { static uint16_t seen[12][240 * 26]; for (uint32_t q = 0; q < 12u; q++) { p_frame(); memcpy(seen[q], &host_screen[240 * 212], sizeof seen[q]); glo &= punto_key == (int32_t)q - 5; for (uint32_t o = 0; o < q; o++) glo &= memcmp(seen[o], seen[q], sizeof seen[q]) != 0; if (q == 11u) shot("1d_glo"); else p_turn(EN_K3, 1); } }     /* each its own name */
+    p_turn(EN_K3, 60); glo &= punto_key == 6;
     p_turn(EN_K2, -90); punto_key = 0; punto.lights = PL_ACTIVE; glo &= !punto.swing;
     int names = 1;
     for (uint32_t p = 0; p < 8u + H1_SYNTHS; p++) {

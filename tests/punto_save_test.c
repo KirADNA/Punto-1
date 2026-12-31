@@ -126,6 +126,8 @@ int main(void)
     off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
     whole &= punto.quant == PQ_OFF;
     bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);
+    whole = 1; for (int32_t was = -12; was <= 12; was++) { punto_key = (int8_t)was; whole &= !punto_save(); off_and_on(); punto_key = 99; whole &= punto_load() && punto_key >= -5 && punto_key <= 6 && (punto_key - was) % 12 == 0 && (was < -5 || was > 6 || punto_key == was); }
+    punto_key = -5; bad += scheck("KEY is one of twelve notes; an older save's, farther away, keeps its note", whole);
     /* as full as it gets: eight blocks, a note on every step until there is no room; it can still be saved, all of it */
     punto_song_reset(); for (uint32_t k = 0; k < NLOOP; k++) { punto.loop[k].len = 64; punto.loop[k].div = 2; punto.loop[k].bars = 1; punto_wipe(k); punto.loop[k].state = PT_PLAY; }
     punto_lcm(); uint32_t kept = 0, refused = 0;
