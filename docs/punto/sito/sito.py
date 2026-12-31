@@ -17,10 +17,10 @@ OUT, REPO, SITE = ROOT / "build/site", "https://github.com/KirADNA/Punto-1", "ht
 
 def parts():
     """the synth: at rest, all lit, all held, one knob; and where everything is, in % of the picture"""
-    v.DK, m = 2, 40; w, h = 690 * v.DK + 2 * m, 415 * v.DK + 2 * m; v.DX = v.DY = m; acc = v.THEMES[0][2]
+    v.DK, m = 2, 40; w, h = 690 * v.DK + 2 * m, 415 * v.DK + 2 * m; v.DX = v.DY = m
     b, at = v.body(), (round(m - (135 - v.PX) * v.DK), round(m - (155 - v.PY) * v.DK))
     alpha = Image.new("L", (w, h)); alpha.paste(b[1], at)
-    for name, lit, held in (("synth", 0, 0), ("lit", 1, 0), ("held", 1, 1)):
+    for name, lit, held, acc in [("synth", 0, 0, None)] + [(f"{n}-{i}", 1, n == "held", t[2]) for i, t in enumerate(v.THEMES) for n in ("lit", "held")]:
         im = Image.new("RGB", (w, h)); im.paste(b[0], at, b[1])
         for i, n in enumerate(v.BTN):
             x, y, bw, bh = v.bx(i); v.put(im, v.button(n, bw, bh, held, v.mix(acc, (255, 255, 255), .5) if held else acc if lit else None), x, y)
@@ -33,12 +33,30 @@ def parts():
     return {"keys": [box(*v.kx(k), 17, 32.5) for k in range(27)], "btns": [[n, *box(v.bx(i)[0], v.bx(i)[1], v.bx(i)[2] + 1.4, v.bx(i)[3] + 1.4)] for i, n in enumerate(v.BTN)],
             "knobs": [[n, enc[n], *box(x, y, 20, 20)] for n, _, x, y in v.KNOBS], "screen": box(394.5, 269, 59.5, 59.5)}
 
+NAMES = ["GOLD", "VAPOR", "LAVA", "ABYSS", "POCKET", "PAPER"]          # as punto_draw.c's PU_THEME
+def themes():
+    """the firmware's themes: the page's colours (css), and what turns a picture taken in GOLD into each (svg filters)"""
+    css, svg, (_, _, gold), hx = [], [], v.THEMES[0], lambda c: "#%02x%02x%02x" % c
+    for i, (bg, ink, acc) in enumerate(v.THEMES):
+        sel = ":root" if i == 0 else f':root[data-theme="{i}"]'
+        css.append(f'{sel} {{ --bg: {hx(bg)}; --ink: {hx(ink)}; --acc: {hx(acc)}; --mark: {hx(v.mix(acc, (0, 0, 0), .16) if sum(bg) > 380 else acc)}; color-scheme: {"light" if sum(bg) > 380 else "dark"}; }}')
+        css += [f'{"" if i == 0 else sel + " "}.hit.{n} {{ background-image: url("{n}-{i}.webp"); }}' for n in ("lit", "held")]
+        if i == 0: continue
+        css.append(f"{sel} .shot {{ filter: url(#t{i}); }}")
+        rows, k = [], 255 / (gold[0] - gold[2])                          # a pixel of GOLD is a * white + b * yellow: b = k (R - B), a = B - b * yellow's blue
+        for c in range(3):
+            i_, a_ = (ink[c] - bg[c]) / 255, (acc[c] - bg[c]) / 255; r = k * (a_ - i_ * gold[2] / 255)
+            rows.append(f"{r:.4f} 0 {i_ - r:.4f} 0 {bg[c] / 255:.4f}")
+        svg.append(f'<filter id="t{i}" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="{" ".join(rows)} 0 0 0 1 0"/></filter>')
+    return "\n".join(css), '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' + "".join(svg) + "</svg>"
+def img(p, alt=""): return f'<img{"" if "tema-" in p else " class=shot"} src="@/{p}" alt="{html.escape(alt)}" width="240" height="240" loading="lazy">'
+
 def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 def cards(rows, pics):                           # SOUND: a card for each engine, its scene and its four knobs
     out = []
     for r, (_, p) in zip(rows[2:], pics):
         knobs = "".join(f'<li><small>KNOB {i + 1}</small>{re.sub(r"</strong> ?", "</strong><span>", c, count=1)}</span></li>' for i, c in enumerate(r[1:]))
-        out.append(f'<div class="engine"><img src="@/{p}" alt="" width="240" height="240" loading="lazy"><h4>{r[0]}</h4><ul>{knobs}</ul></div>')
+        out.append(f'<div class="engine">{img(p)}<h4>{r[0]}</h4><ul>{knobs}</ul></div>')
     return "".join(out)
 def convert(md):
     """[(title, html)] a chapter"""
@@ -53,7 +71,7 @@ def convert(md):
         elif block.startswith("!["):
             pics = re.findall(r"!\[(.*?)\]\((.+?)\)", block)
             if len(pics) == 4 and "sound-" in block: continue
-            put = '<div class="pics">' + "".join(f'<figure><img src="@/{p}" alt="{html.escape(c)}" width="240" height="240" loading="lazy"><figcaption>{inline(c)}</figcaption></figure>' for c, p in pics) + "</div>"
+            put = '<div class="pics">' + "".join(f'<figure>{img(p, c)}<figcaption>{inline(c)}</figcaption></figure>' for c, p in pics) + "</div>"
         elif block.startswith("|"):
             rows = [[inline(c.strip()) for c in l.strip().strip("|").split("|")] for l in lines]
             if len(rows[0]) == 5: put = cards(rows, pics)
@@ -77,7 +95,7 @@ def page(lang, where):
     install = re.sub(r"<strong>(PUNTO-1-v[\d.]+\.fwsc)</strong>", rf'<a href="{REPO}/releases/latest">\1</a>', by[special["install"]])
     faq = "".join(f"<details><summary>{q}</summary><p>{a}</p></details>" for q, a in t["faq"])
     fill = {**{k: x for k, x in t.items() if isinstance(x, str)}, "lang": lang, "index": index, "manual": body, "install_text": install, "changelog_text": log, "about": by[special["about"]].split("<h3>")[0],
-            "credits_text": re.sub(r"(?<!/)github\.com/[\w./-]*\w", r'<a href="https://\g<0>">\g<0></a>', by[special["credits"]]), "faq_text": faq, "say": html.escape(json.dumps(t["say"])), "place": html.escape(json.dumps(PLACE)), "repo": REPO, "site": SITE}
+            "credits_text": re.sub(r"(?<!/)github\.com/[\w./-]*\w", r'<a href="https://\g<0>">\g<0></a>', by[special["credits"]]), "faq_text": faq, "say": html.escape(json.dumps(t["say"])), "place": html.escape(json.dumps(PLACE)), "filters": themes()[1], "swatches": "".join(f'<button type="button" data-set="{i}" style="--b:rgb{t[0]};--i:rgb{t[1]};--a:rgb{t[2]}"><i></i>{n}</button>' for i, (n, t) in enumerate(zip(NAMES, v.THEMES))), "repo": REPO, "site": SITE}
     text = (HERE / "pagina.html").read_text()
     text = re.sub(r"\{\{(\w+)\}\}", lambda m: fill[m[1]], text).replace("@/", where)
     if left := re.findall(r"\{\{\w+\}\}", text): sys.exit(f"sito: {left}")
@@ -87,6 +105,7 @@ if __name__ == "__main__":
     shutil.rmtree(OUT, ignore_errors=True); (OUT / "it").mkdir(parents=True)
     PLACE = parts()
     for f in ("pagina.css", "pagina.js"): shutil.copy(HERE / f, OUT)
+    (OUT / "pagina.css").write_text(themes()[0] + "\n" + (HERE / "pagina.css").read_text())
     for f in ("melodee.wasm", "worklet.js"): shutil.copy(ROOT / "build/emu" / f, OUT)
     shutil.copytree(DOC / "img", OUT / "img"); Image.open(v.DIR / "punto.ppm").save(OUT / "img/poster.png", optimize=True)
     card = Image.new("RGB", (1200, 630)); syn = Image.open(DOC / "img/fm1.png"); syn = syn.resize((960, 598), Image.LANCZOS); card.paste(syn, (120, 16), syn); card.save(OUT / "card.jpg", quality=88)

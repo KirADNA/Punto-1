@@ -1,8 +1,8 @@
+![PUNTO-1, firmware for the M-VAVE FM-1, by Kir](docs/punto/img/banner.png)
+
 # PUNTO-1
 
 **Three loops of different lengths, and a drummer who follows them.** PUNTO-1 is a firmware for the M-VAVE FM-1 synthesizer.
-
-![PUNTO-1 on the FM-1, at the Punto](docs/punto/img/fm1.png)
 
 One loop can be in 7/8, another in 5/8, another in 4/4. They go round together, drift apart, and at a certain moment all start again in the same instant. That moment is **Il Punto**, Italian for "the point".
 

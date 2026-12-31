@@ -3,6 +3,24 @@
 const $ = (id) => document.getElementById(id), root = document.body.dataset.root;
 const synth = $("synth"), place = JSON.parse(synth.dataset.place), say = JSON.parse(synth.dataset.say);
 
+/* ---- the firmware's six themes: chosen here or with THEME on the synth, the other follows */
+const html = document.documentElement, menu = $("theme"), picks = [...menu.querySelectorAll("button")];
+let theme = +html.dataset.theme || 0, told = 0, color = {};           // told: the last one the synth said
+function setTheme(t) {
+  theme = t;
+  if (t) html.dataset.theme = t; else delete html.dataset.theme;
+  try { localStorage.setItem("punto-theme", t); } catch (_) { /* (not kept, then) */ }
+  const css = getComputedStyle(html);
+  color = Object.fromEntries(["bg", "ink", "acc"].map((n) => [n, css.getPropertyValue("--" + n).trim()]));
+  document.querySelector("meta[name=theme-color]").content = color.bg;
+  picks.forEach((b, i) => b.setAttribute("aria-pressed", i === t));
+  menu.querySelector("span").textContent = picks[t].textContent;
+}
+setTheme(theme);
+picks.forEach((b, i) => b.addEventListener("click", () => { setTheme(i); send({ type: "theme", value: i }); if (still) paint(BEAT * 40.99); menu.open = false; menu.firstElementChild.focus({ preventScroll: true }); }));
+addEventListener("pointerdown", (e) => { if (!menu.contains(e.target)) menu.open = false; });
+menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.open = false; menu.firstElementChild.focus(); } });
+
 /* ---- the panel */
 function add(cls, [x, y, w, h], tag = "div") {
   const el = document.createElement(tag);
@@ -13,7 +31,7 @@ function add(cls, [x, y, w, h], tag = "div") {
   synth.append(el);
   return el;
 }
-const screen = add("", place.screen, "canvas"), ctx = (screen.width = screen.height = 240, screen.getContext("2d")), img = ctx.createImageData(240, 240);
+const screen = add("shot", place.screen, "canvas"), ctx = (screen.width = screen.height = 240, screen.getContext("2d")), img = ctx.createImageData(240, 240);
 const keys = place.keys.map((b) => add("hit", b));
 const buttons = place.btns.map(([name, ...b]) => { const el = add("hit btn", b); el.setAttribute("role", "button"); el.setAttribute("aria-label", name); return el; });
 const NAMES = place.btns.map((b) => b[0]);
@@ -119,7 +137,7 @@ function off() {
   letGo();
   if (audio) audio.close();
   node = audio = null; keyMask = btnMask = 0;
-  synth.classList.add("off"); power.textContent = say.on; rest();
+  synth.classList.add("off"); screen.classList.add("shot"); power.textContent = say.on; rest();
 }
 power.addEventListener("click", async () => {
   status.textContent = "";
@@ -129,15 +147,17 @@ power.addEventListener("click", async () => {
     audio = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });      // (made in the click, or a phone keeps it silent)
     audio.resume();
     const [wasm] = await Promise.all([fetch(root + "melodee.wasm").then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), audio.audioWorklet.addModule(root + "worklet.js")]);
+    told = theme;
     node = new AudioWorkletNode(audio, "melodee", { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(audio.destination);
     node.port.onmessage = ({ data: m }) => {
       if (m.type === "crash") { off(); status.textContent = say.stop + m.message; return; }
       if (!node) return;
-      if (m.fb) draw(m.fb);
+      if (m.theme !== told) { told = m.theme; if (told !== theme) { setTheme(told); if (still) paint(BEAT * 40.99); } }
+      if (m.fb) { screen.classList.remove("shot"); draw(m.fb); }
       light(m.keys, m.buttons);
     };
-    node.port.postMessage({ type: "load", wasm, master }, [wasm]);
+    node.port.postMessage({ type: "load", wasm, master, theme }, [wasm]);
     synth.classList.remove("off"); power.textContent = say.off; synth.focus({ preventScroll: true });
   } catch (err) { off(); status.textContent = say.fail + err.message; }
   power.disabled = false;
@@ -174,10 +194,10 @@ function paint(ms) {
   LOOPS.forEach((len, q) => {
     for (let i = 0; i < len; i++) {
       const on = n % len === i, y = 60 + q * 92;
-      dot(40 + (i + .5) * 1000 / len, y, on ? 14 + 16 * (1 - f) : 7 + flash * 14, on ? (i === 0 ? "#f4b71e" : "#fff") : flash > .05 ? "#f4b71e" : "#5c5c5c");
+      dot(40 + (i + .5) * 1000 / len, y, on ? 14 + 16 * (1 - f) : 7 + flash * 14, on ? (i === 0 ? color.acc : color.ink) : flash > .05 ? color.acc : `color-mix(in srgb, ${color.ink} 36%, ${color.bg})`);
     }
   });
-  for (let i = 0; i < 35; i++) dot(30 + i * 30, i % 2 ? 384 : 356, flash ? 6 + 8 * flash : n >= i * 3 ? 8 : 3, flash || n >= i * 3 ? "#f4b71e" : "#777");
+  for (let i = 0; i < 35; i++) dot(30 + i * 30, i % 2 ? 384 : 356, flash ? 6 + 8 * flash : n >= i * 3 ? 8 : 3, flash || n >= i * 3 ? color.acc : `color-mix(in srgb, ${color.ink} 46%, ${color.bg})`);
 }
 if (still) paint(BEAT * 40.99);
 else {

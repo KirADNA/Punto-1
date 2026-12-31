@@ -11,10 +11,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23f4b71e'/%3E%3C/svg%3E">
 <link rel="alternate" hreflang="{{other_lang}}" href="{{other}}">
 <link rel="preload" href="@/rubik.ttf" as="font" type="font/ttf" crossorigin>
+<script>try { const t = +localStorage.getItem("punto-theme"); if (t > 0 && t < 6) document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="@/pagina.css">
 </head>
 <body data-root="@/">
-<nav class="top"><a class="name" href="#top">PUNTO<i></i>1</a><a href="#play">{{nav_play}}</a><a href="#manual">{{nav_manual}}</a><a href="#install">{{nav_install}}</a><a class="lang" href="{{other}}" hreflang="{{other_lang}}" lang="{{other_lang}}">{{other_name}}</a></nav>
+{{filters}}
+<nav class="top"><a class="name" href="#top">PUNTO<i></i>1</a><a href="#play">{{nav_play}}</a><a href="#manual">{{nav_manual}}</a><a href="#install">{{nav_install}}</a><details class="theme" id="theme"><summary aria-label="{{theme}}"><i></i><span></span></summary><div>{{swatches}}</div></details><a class="lang" href="{{other}}" hreflang="{{other_lang}}" lang="{{other_lang}}">{{other_name}}</a></nav>
 <header id="top">
   <h1><span>PUNTO<i></i>1</span></h1>
   <p class="tagline">{{tagline}}</p>

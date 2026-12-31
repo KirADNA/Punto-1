@@ -97,6 +97,8 @@ EXPORT(web_led_buttons) uint32_t web_led_buttons(void)
 }
 EXPORT(web_fb) uint16_t *web_fb(void) { return host_screen; }   /* RGB565, the panel's byte order */
 EXPORT(web_fb_gen) uint32_t web_fb_gen(void) { return fb_gen; }
+EXPORT(web_theme) uint32_t web_theme(void) { return punto.theme; }
+EXPORT(web_theme_set) void web_theme_set(uint32_t t) { if (t < PUNTO_THEMES) punto.theme = (uint8_t)t; }   /* (the site's own choice) */
 EXPORT(web_now) uint32_t web_now(void) { return now_ms; }
 
 /* the clock and the sound: stereo float into a ring, drained by web_render */

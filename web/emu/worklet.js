@@ -17,6 +17,7 @@ class Melodee extends AudioWorkletProcessor {
       const ex = instance.exports;
       ex._initialize();
       ex.web_boot(m.master);
+      if (m.theme) ex.web_theme_set(m.theme);
       this.mem = ex.memory;
       this.sentFb = -1;
       this.last = 0;
@@ -29,6 +30,7 @@ class Melodee extends AudioWorkletProcessor {
     else if (m.type === "buttons") ex.web_buttons(m.mask >>> 0);
     else if (m.type === "encoder") ex.web_encoder(m.id, m.n | 0);
     else if (m.type === "master") ex.web_master(m.value | 0);
+    else if (m.type === "theme") ex.web_theme_set(m.value | 0);
     else if (m.type === "midi") ex.web_midi_in(m.data[0], m.data[1] || 0, m.data[2] || 0);
   }
 
@@ -47,7 +49,7 @@ class Melodee extends AudioWorkletProcessor {
     if (out[1]) out[1].set(new Float32Array(this.mem.buffer, ex.web_out_r(), n));
     if (currentTime - this.last >= 1 / 30) {
       this.last = currentTime;
-      const msg = { type: "frame", ms: ex.web_now(), keys: ex.web_led_keys() >>> 0, buttons: ex.web_led_buttons() >>> 0 };
+      const msg = { type: "frame", ms: ex.web_now(), theme: ex.web_theme(), keys: ex.web_led_keys() >>> 0, buttons: ex.web_led_buttons() >>> 0 };
       const gen = ex.web_fb_gen(), transfer = [];
       if (gen !== this.sentFb) {
         this.sentFb = gen;
