@@ -76,6 +76,12 @@ int main(void)
     int bad = 0;
     reset(); off_and_on();
     bad += scheck("nothing saved: nothing loaded", !punto_load());
+    /* a sound no longer on the list, and Casio's guitar as it was saved: the first stays, the second is ours now */
+    pick(2, 9); pick(1, 0); cz_factory(PUNTO_CZ_GUITAR - 1u, cz_patch_of(1)->raw);
+    int put = punto_save() == 0; off_and_on(); put &= punto_load();
+    bad += scheck("a sound off the list: still there with its level; the old guitar: the new one", put && pu.sound[2] == 10 && trk[2].eng_req == ENGI_H1 &&
+        trk[2].p[P_E0] == H1_STATIC && psnd.trim[2] == 110 && cz_patch_of(1)->raw[24] == (128u | 55u) && cz_patch_of(1)->raw[73] == 48u);
+    reset(); off_and_on();
     /* somebody's Melodee project first: it stays as it is */
     trk[0].p[P_LEVEL] = 33; int other = project_save_as(0, "MIO") == 0;
     music();

@@ -137,11 +137,12 @@ static int punto_load(void)
     for (k = 0; k < NPART; k++) for (j = 0; j < PS_N; j++) psnd.v[k][j] = (uint8_t)punto_save_get(&i, 100);
     for (j = 0; j < PM_N; j++) psnd.m[j] = (uint8_t)punto_save_get(&i, j == PM_TIME ? PD_DIVS - 1u : 100u);
     for (k = 0; k < NPART; k++) {                /* its place on the list, which another version may have changed */
-        uint32_t n = punto_sounds(k), s = punto_save_get(&i, n);
+        uint32_t n = punto_sounds_all(k), s = punto_save_get(&i, n);
         if (!s || PUNTO_SOUND[k][s - 1u].engine != trk[k].eng_req || PUNTO_SOUND[k][s - 1u].preset != trk[k].preset)
             for (s = 1; s < n && (PUNTO_SOUND[k][s - 1u].engine != trk[k].eng_req || PUNTO_SOUND[k][s - 1u].preset != trk[k].preset); s++) ;
         pu.sound[k] = (uint8_t)s;
         psnd.trim[k] = PUNTO_SOUND[k][s - 1u].gain;
+        punto_tone(k);                           /* (saved before the guitars were changed) */
     }
     punto.klekiness = (uint8_t)punto_save_get(&i, 100);
     punto.storto = (uint8_t)punto_save_get(&i, 127);

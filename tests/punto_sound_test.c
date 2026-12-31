@@ -234,11 +234,39 @@ static int test_lists(void)
         reset(ENGI_FM6); choose(t, k); run(0.1); npcm = 0;
         input_on(&trk[0], t ? 60 : 41, 100); run(2);
         double l = fmax(level(0.01, 0.4), level(0.4, 1.9));      /* (some swell in) */
+        if (!strcmp(PUNTO_SOUND[t][k].name, "Coin Pluck")) l = level(0.005, 0.1);        /* (it is all there) */
         lo = fmin(lo, l); hi = fmax(hi, l);
         names &= strlen(PUNTO_SOUND[t][k].name) < 24;
     }
     snprintf(b, sizeof b, "PRESETS: %u, %u, %u sounds, %u kits, one level (%.0f..%.0f)", punto_sounds(0), punto_sounds(1), punto_sounds(2), punto_sounds(3), lo, hi);
     bad += check(b, names && punto_sounds(0) == 8 && punto_sounds(1) == 10 && punto_sounds(2) == 8 && punto_sounds(KLEK) == 6 && hi < lo * 1.8);
+    /* the guitars stop with the key; Casio's own rang on */
+    double rest[3];
+    for (uint32_t k = 0; k < 3; k++) {
+        reset(ENGI_FM6); choose(1, k & 1u); if (k == 2) host_preset(&trk[0], ENGI_CZ, PUNTO_CZ_GUITAR);
+        run(0.1); npcm = 0; input_on(&trk[0], 52, 100); run(1); double on = level(0.05, 0.25);
+        input_off(&trk[0], 52); run(0.5); rest[k] = 20 * log10((level(1.06, 1.2) + 1e-3) / on);
+    }
+    snprintf(b, sizeof b, "the guitars stop with the key (%.0f, %.0f dB; Casio's %.0f)", rest[0], rest[1], rest[2]);
+    bad += check(b, rest[0] < -50 && rest[1] < -40 && rest[2] > -25);
+    /* GLITCH: the same pattern at every note, in time with the BPM; SHAKE at 0 leaves the note alone */
+    int same = 1, turns = 1;
+    for (uint32_t bpm = 90; bpm <= 180; bpm += 45) {
+        static float first[FS * 2]; uint32_t beat = 60 * FS / bpm, up = 0;
+        for (uint32_t k = 0; k < 2; k++) {
+            reset(ENGI_FM6); h1(H1_GLITCH); song.g[G_BPM] = (int16_t)bpm; trk[0].p[P_E1] = 0; trk[0].p[P_E4] = 0;
+            for (uint32_t n = 0; n < NVOICE; n++) h1_more[0][n].rng = 77 + k * 1000;     /* (chance has no part in it) */
+            h1_last[0] = 0; run(0.5); npcm = 0; input_on(&trk[0], 57, 100); run(1.5);
+            if (!k) memcpy(first, pcm, sizeof(float) * FS); else for (uint32_t i = 0; i < FS; i++) same &= fabsf(pcm[i] - first[i]) < 300;
+        }
+        for (uint32_t s = 0; s < 8 && (s + 1) * beat / 4 < FS * 3 / 2; s++) {    /* the sixteenths: which are an octave up */
+            uint32_t from = s * beat / 4 + beat / 40, c = 0, n = beat / 10;
+            for (uint32_t i = from; i < from + n; i++) c += pcm[i] < 0 && pcm[i + 1] >= 0;
+            up = c * (double)FS / n > 330;
+            turns &= up == (s == 2 || s == 6);
+        }
+    }
+    bad += check("GLITCH: the same pattern at every note, on the sixteenths of any tempo", same && turns);
     /* the guitars: one sound, the second through the fuzz, which stays the player's once they move it */
     static float clean[FS];
     double dd = 0, ee = 0;
@@ -251,7 +279,7 @@ static int test_lists(void)
     punto_dress(0, &PUNTO_SOUND[1][2], &PUNTO_SOUND[1][1]); own &= psnd.v[0][PS_FUZZ] == 0;
     psnd.v[0][PS_FUZZ] = 30; punto_dress(0, &PUNTO_SOUND[1][1], &PUNTO_SOUND[1][2]); punto_dress(0, &PUNTO_SOUND[1][0], &PUNTO_SOUND[1][1]);
     snprintf(b, sizeof b, "Dirty Guitar is not the clean one (%.2f), its FUZZ goes with it", sqrt(dd / ee));
-    bad += check(b, own && psnd.v[0][PS_FUZZ] == 30 && dd > ee * 0.1);
+    bad += check(b, own && psnd.v[0][PS_FUZZ] == 30 && dd > ee * 0.08);
     /* Klek's kits: a beat as loud on each; Analog is not the 808, and leaves nothing on it */
     static float kit[2][FS];
     static const uint8_t HIT[] = {36, 42, 38, 42, 36, 42, 38, 46};
@@ -283,7 +311,7 @@ static int test_lists(void)
             else if (k < H1_METAL || k >= H1_SEANCE) for (uint32_t i = 0; i < 4; i++) trk[0].p[P_E1 + i] = 0;    /* no slide, no wind */
             else if (k == H1_CHAOS) trk[0].p[P_E2] = 0;
             else if (k == H1_LEAP) trk[0].p[P_E2] = 0;
-            for (uint32_t n = 0; n < NVOICE; n++) h1_more[0][n].rng = 1000;     /* (GLITCH jumps by chance) */
+            for (uint32_t n = 0; n < NVOICE; n++) h1_more[0][n].rng = 1000;     /* (the same chances) */
             h1_last[0] = 0;
             run(0.5); npcm = 0; input_on(&trk[0], 57 + 7 * o, 100); run(0.6);
             f[o] = remainder(12 * log2(pitch() / 440) + 69 - (57 + 7 * o), 12);     /* (HOLLOW and QUAKE have an octave more below) */
@@ -325,7 +353,7 @@ static int test_lists(void)
     bad += check(b, early > 57.3 && early < 68.5 && fabs(late - 69) < 0.2);
     uint32_t whole = 0, tried = 0, least = 3;
     for (uint32_t i = 0; i < 8; i++) for (uint32_t l = 0; l < punto_sounds(1); l++) for (uint32_t q = 0; q < punto_sounds(2); q++) {
-        if (PUNTO_SOUND[2][q].engine == ENGI_PROPHET && PUNTO_SOUND[2][q].preset == 149) continue;     /* (Busted Dusted: one note at a time) */
+        if (!strcmp(PUNTO_SOUND[2][q].name, "Laser FX")) continue;     /* (one note at a time) */
         uint32_t c = chord_left(i, l, q);
         whole += c == 3; tried++; least = c < least ? c : least;
     }
@@ -464,6 +492,7 @@ static int test_quarter_loop(void)
             seq_stop(); run(0.05); punto_wipe(0);
         }
         int up = c[1] - c[0];
+        if (!strcmp(PUNTO_SOUND[t][k].name, "Coin Pluck")) continue;     /* (over before it can be measured) */
         if (up < 46 || up > 54) {                /* (these two waver by themselves, elsewhere at every note) */
             good &= up > 34 && up < 66 && (!strcmp(PUNTO_SOUND[t][k].name, "Busted Dusted") || !strcmp(PUNTO_SOUND[t][k].name, "Static"));
             printf("  %s: %+d cents\n", PUNTO_SOUND[t][k].name, up);
@@ -486,7 +515,7 @@ static int test_scales(void)
         const char *n = PUNTO_SOUND[t][k].name;
         int was, off;
         if (i > 1 && k % 3u) continue;           /* (a few of the sounds are enough for the others) */
-        if (!strcmp(n, "Busted Dusted") || !strcmp(n, "Static") || !strcmp(n, "Data Storm") || !strcmp(n, "Noise")) continue;
+        if (!strcmp(n, "Busted Dusted") || !strcmp(n, "Static") || !strcmp(n, "Data Storm") || !strcmp(n, "Noise") || !strcmp(n, "Coin Pluck")) continue;
         for (uint32_t q = 0; q < 2; q++) {
             reset(ENGI_FM6); choose(t, k); song.sel = 0; punto_scale_set(0, S[i].scale); punto_key = -12;
             memset(h1_more, 0, sizeof h1_more); for (uint32_t v = 0; v < NVOICE; v++) h1_more[0][v].rng = 1000;

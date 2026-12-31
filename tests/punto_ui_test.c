@@ -423,9 +423,12 @@ int main(int argc, char **argv)
     p_turn(EN_PRESET, 1); guitar &= psnd.v[1][PS_FUZZ] == 0; p_turn(EN_PRESET, -2);
     bad += pcheck("Dirty Guitar: its fuzz comes and goes with it", guitar);
     p_turn(EN_SELECT, 1); p_tap(B_HOME);
-    p_turn(EN_PRESET, 4); p_tap(B_EDIT); p_run(1300); p_frame(); shot("ge_void");
-    bad += pcheck("a HAUNT sound: its own names", pu.sound[2] == 6 && punto_ui_page() == PU_CHAR && !strcmp(h1_desc(&trk[2], 3)->label, "SHIVER"));
-    p_turn(EN_PRESET, 100); p_run(1300); p_frame(); shot("gf_noise");
+    punto_ui_sound(2, 10); p_tap(B_EDIT); p_run(1300);     /* (Void: off the list, kept for the music saved with it) */
+    p_frame(); shot("ge_void");
+    bad += pcheck("a HAUNT sound: its own names", pu.sound[2] == 11 && punto_ui_page() == PU_CHAR && !strcmp(h1_desc(&trk[2], 3)->label, "SHIVER"));
+    p_turn(EN_PRESET, 1);
+    bad += pcheck(".. and from it PRESETS goes back into the list, for good", pu.sound[2] == punto_sounds(2) && punto_sounds(2) == 8);
+    p_turn(EN_PRESET, 1); punto_ui_sound(2, 2); p_run(1300); p_frame(); shot("gf_noise");
     int apart = 1;
     for (uint32_t q = 0; q < H1_SYNTHS; q++) {
         int32_t at[4], end = 0;
@@ -611,7 +614,7 @@ int main(int argc, char **argv)
     bad += pcheck(".. again: the credits, all the way down, and back", cred);
     /* EDIT: the sound drawn */
     punto.theme = 0; p_tap(B_HOME); p_frame(); int seen = 1;
-    static const struct { uint8_t t, n; const char *name; } H1S[5] = {{0, 4, "lava"}, {1, 5, "ink"}, {2, 6, "urchin"}, {1, 9, "pip"}, {2, 5, "haunt"}};
+    static const struct { uint8_t t, n; const char *name; } H1S[5] = {{0, 4, "lava"}, {1, 5, "ink"}, {2, 1, "urchin"}, {1, 9, "pip"}, {2, 9, "haunt"}};
     for (uint32_t q = 0; q < 5; q++) {
         char n[24]; song.sel = H1S[q].t; punto_ui_sound(song.sel, H1S[q].n); p_run(100); p_tap(B_EDIT); p_run(1300);
         seen &= punto_ui_page() == PU_CHAR;

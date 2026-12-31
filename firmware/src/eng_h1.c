@@ -25,7 +25,8 @@
  * and again), then a low-pass.  FOLD how many times it folds, HEAT the filter opens, LEAN the fold goes lopsided,
  * SUB a sine an octave down.
  * INK, the lead: it slides to its pitch and shakes there.  SLIDE how long it takes to arrive, SHAKE the vibrato,
- * PRESS brighter, DRY breath and scratch.
+ * PRESS brighter, DRY breath and scratch. GLITCH: in steps of a sixteenth from the note, a pattern of eight that comes
+ * back the same: SHAKE how many of them jump an octave or are cut in two.
  * URCHIN, FM: two modulators crossfading under one carrier.  RATIO the overtones, DEPTH how hard, FUZZ the modulators'
  * feedback, TAIL how long it rings.
  * PIP, the chip: SHAPE, WOBBLE the vibrato, ZAP a sweep into the note, down or (below 50) up, CRUSH fewer samples and
@@ -149,7 +150,8 @@ static void h1_note_on(track_t *t, voice_t *v)
     if (!*rng) *rng = x | 1u;
     h1_more[p][(uint32_t)(v - t->v)].r1 = (float)(h1_rng(rng) >> 8) * (1.0f / 16777216.0f);
     h1_more[p][(uint32_t)(v - t->v)].r2 = (float)(h1_rng(rng) >> 8) * (1.0f / 16777216.0f);
-    e[5] = 0;                                    /* GLITCH: jumps at once */
+    e[5] = 0;                                    /* GLITCH: its pattern from the top */
+    if ((uint32_t)t->p[P_E0] == H1_GLITCH) e[3] = 0;
     if (!voice_was) {
         for (i = 0; i < 10u; i++) e[i] = 0;
         for (i = 0; i < 6u; i++) { q[i] = h1_synth((uint32_t)t->p[P_E0]) == H1_HAUNT ? h1_more[p][(uint32_t)(v - t->v)].r1 * (float)(i + 1u) * 0.31f : 0; q[i] -= h1_floor(q[i]); }
@@ -170,19 +172,23 @@ static __attribute__((noinline, section(".audio_text"))) void h1_ink(track_t *t,
     const float *k = h1_part[part].k, dt = (float)n / (float)FS;
     float *e = h1_more[part][vi].s, *ph = h1_more[part][vi].ph, age = ((float *)(void *)v->s)[3];
     float at = (float)m->pitch16 * (1.0f / 16.0f), pitch, d, drive = 1.0f + 3.0f * k[2] * k[2], breath = k[3] * k[3] * 0.75f;
-    float thin = k[3] * 0.75f, pa = ph[0], hp = e[8], x1 = e[9], gain = 0.8f, x, lo, bp;
+    float thin = k[3] * 0.75f, pa = ph[0], hp = e[8], x1 = e[9], gain = 0.8f, open = 1.0f, cut = model == H1_GLITCH ? e[6] : 1.0f, x, lo, bp;
     h1_svf_t f;
     x = 0.004f + 0.45f * k[0] * k[0] * (model == H1_THEREMIN ? 2.5f : 1.0f);
     e[0] += (at - e[0]) * (1.0f - h1_exp2(-1.442695f * dt / x));
     ph[1] += (5.2f + 1.5f * k[1]) * dt;
     ph[1] -= h1_floor(ph[1]);
     pitch = e[0] + k[1] * k[1] * 0.9f * h1_sat((age - 0.12f) * 4.0f) * h1_sin(ph[1]);
-    if (model == H1_GLITCH) {                    /* the pitch only moves in jumps, some an octave up */
-        e[5] -= dt;
-        if (e[5] <= 0) {
-            e[5] = 0.055f;
-            e[4] = h1_floor(pitch - at + 0.5f) + (h1_noise(rng) < -0.76f ? 12.0f : 0);   /* (from the note: a scale's own pitch stays) */
+    if (model == H1_GLITCH) {                    /* e[5]: thirty-seconds since the note; e[3]: the one it is in, + 1 */
+        static const struct { int8_t up; uint8_t from, cut; } G[8] = {{0, 0, 95}, {0, 0, 80}, {12, 8, 0}, {0, 0, 22}, {0, 0, 65}, {-12, 45, 0}, {12, 28, 55}, {24, 60, 0}};
+        uint32_t at32 = (uint32_t)e[5], q = at32 >> 1 & 7u;
+        if (e[3] != (float)(at32 + 1u)) {        /* (from the note, by semitones: a scale's own pitch stays) */
+            e[3] = (float)(at32 + 1u);
+            e[4] = h1_floor(e[0] - at + 0.5f) + (G[q].from && k[1] * 100.0f >= (float)G[q].from ? (float)G[q].up : 0);
         }
+        open = G[q].cut && k[1] * 100.0f >= (float)G[q].cut && e[5] - h1_floor(e[5]) > 0.55f ? 0 : 1.0f;
+        e[5] += dt * (float)song.g[G_BPM] * (8.0f / 60.0f);
+        if (e[5] >= 16.0f) e[5] -= 16.0f;
         pitch = at + e[4];
     }
     d = h1_min((float)m->inc * (1.0f / 4294967296.0f) * h1_exp2((pitch - at) * (1.0f / 12.0f)), 0.45f);
@@ -195,10 +201,11 @@ static __attribute__((noinline, section(".audio_text"))) void h1_ink(track_t *t,
         x = h1_soft((x + breath * nz) * drive) / (0.6f + 0.4f * drive);
         lo = model == H1_THEREMIN ? x : h1_tick(&f, &e[1], &e[2], x, &bp);
         hp += (lo - hp) * 0.02f;                 /* DRY: the body goes out of it */
-        h1_out(&out[i], (lo - hp * thin) * gain, m, i);
+        cut += (open - cut) * 0.02f;             /* (a millisecond: no click) */
+        h1_out(&out[i], (lo - hp * thin) * gain * cut, m, i);
         pa = h1_wrap(pa + d);
     }
-    ph[0] = pa; e[8] = hp; e[9] = x1;
+    ph[0] = pa; e[6] = cut; e[8] = hp; e[9] = x1;
 }
 static __attribute__((noinline, section(".audio_text"))) void h1_urchin(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
