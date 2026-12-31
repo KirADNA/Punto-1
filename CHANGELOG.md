@@ -1,6 +1,10 @@
 # Changelog
 
-PUNTO-1's versions, the newest first. 0.6 is the first one published: the packages of the earlier ones are not, their code is in this repository's history. Melodee's own changes, up to the 1.6.1 PUNTO-1 is built on, are in [its README](docs/MELODEE.md).
+PUNTO-1's versions, the newest first. 0.6.1 is the first one published: the packages of the earlier ones are not, their code is in this repository's history. Melodee's own changes, up to the 1.6.1 PUNTO-1 is built on, are in [its README](docs/MELODEE.md).
+
+## 0.6.1
+
+- PUNTO-1 has a name of its own for the update programs: FM-1_753 instead of FM-1_900, which many firmwares share. Sounds and functions are 0.6's.
 
 ## 0.6
 

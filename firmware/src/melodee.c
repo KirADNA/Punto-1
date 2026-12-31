@@ -42,7 +42,7 @@
 #define MELODEE_BLE 1           /* Optimist LE MIDI: one bidirectional peripheral or central link */
 #endif
 #ifndef MELODEE_ID
-#define MELODEE_ID "FM-1_900"    /* package identity (build.py: the .fwsc marker string) */
+#define MELODEE_ID "FM-1_753"    /* package identity (build.py: the .fwsc marker string) */
 #endif
 #ifndef MELODEE_VERSION
 #define MELODEE_VERSION "v1.6.1" /* shown in the menu, the console and the editor; build.py --release X.Y[.Z] */

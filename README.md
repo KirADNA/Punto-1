@@ -26,11 +26,11 @@ PUNTO-1 is a modified version of **[Melodee](https://github.com/keremimo/melodee
 
 ## Install
 
-> Version 0.6 has been tried on a real FM-1. You still install it at your own risk, without warranty.
+> Version 0.6 has been tried on a real FM-1. 0.6.1 only changes the name it gives to update programs. You still install it at your own risk, without warranty.
 
 1. **Make a backup** of your FM-1.
 2. Charge the battery and connect the synth with a USB data cable.
-3. Download the `.fwsc` file from [Releases](https://github.com/KirADNA/Punto-1/releases) and install it with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
+3. Download the `.fwsc` file from [Releases](https://github.com/KirADNA/Punto-1/releases) and install it with your update program, for example FM-SWITCH. The program may call it FM-1_753.
 4. Do not unplug the cable or switch off until it has finished.
 
 **If something goes wrong:** switch off, hold **OCT−** alone and switch on again. The synth goes into update mode and you can install a firmware again.

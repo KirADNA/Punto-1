@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Manuale del firmware, versione 0.6
+Manuale del firmware, versione 0.6.1
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -275,7 +275,7 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 
 1. **Fai un backup** del tuo FM-1 prima di installare.
 2. Carica la batteria e collega il synth con un cavo USB per dati.
-3. Installa il file **PUNTO-1-v0.6.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
+3. Installa il file **PUNTO-1-v0.6.1.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_753.
 4. Non staccare il cavo e non spegnere finché non ha finito.
 
 > **Se qualcosa va storto:** spegni, tieni premuto **OCT−** da solo e riaccendi. Il synth entra in modalità aggiornamento e puoi installare di nuovo un firmware.
@@ -283,6 +283,10 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
 ## Changelog
+
+### 0.6.1
+
+- PUNTO-1 ha un nome tutto suo per i programmi di aggiornamento: FM-1_753 invece di FM-1_900. Il resto è come nella 0.6.
 
 ### 0.6
 

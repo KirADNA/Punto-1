@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Kerem Kilic (Ellic Studio)
-# Build Melodee and flash it to the connected FM-1 in one step (the dev identity FM-1_900; others are asked first).
+# Build Melodee and flash it to the connected FM-1 in one step (PUNTO-1's identity FM-1_753; others are asked first).
 #   tools/flash.sh                    build, then flash build/melodee.fwsc
 #   tools/flash.sh --no-build         flash build/melodee.fwsc as it is
 #   tools/flash.sh PACKAGE.fwsc       flash that package (no build)
@@ -59,9 +59,9 @@ if [ $BUILD = 0 ] && [ "$PKG" = build/melodee.fwsc ] && [ -n "$(find firmware -t
     echo "flash.sh: note: firmware/ changed since $PKG was built (flash without --no-build to rebuild)"
 fi
 echo "== flash $PKG: identity $IDENT, $REV"
-if [ "$IDENT" != FM-1_900 ]; then
-    [ -t 0 ] || { echo "flash.sh: identity $IDENT is not the dev identity FM-1_900; refusing without a terminal"; exit 2; }
-    printf 'Identity %s is not the dev identity FM-1_900. Flash anyway? [y/N] ' "$IDENT"
+if [ "$IDENT" != FM-1_753 ]; then
+    [ -t 0 ] || { echo "flash.sh: identity $IDENT is not PUNTO-1 (FM-1_753); refusing without a terminal"; exit 2; }
+    printf 'Identity %s is not PUNTO-1 (FM-1_753). Flash anyway? [y/N] ' "$IDENT"
     read -r a
     case "$a" in y|Y|yes) ;; *) echo "flash.sh: cancelled"; exit 1 ;; esac
 fi

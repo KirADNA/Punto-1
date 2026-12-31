@@ -1483,8 +1483,8 @@ sys.stdout.buffer.write(b"".join(raw[i * 48:i * 48 + 47] for i in range(20)) + r
   const product = py(`import sys; sys.path.insert(0, "tools")
 from fm1_install import product_of
 print(product_of(open(sys.argv[1], "rb").read()), end="")`, pkg).toString();
-  ok(/^FM-1_9\d{2,4}$/.test(productOf(raw)) && productOf(raw) === product,
-    "fm1pkg.js productOf == Python (development and release identities)");
+  ok(/^FM-1_(753|9\d{2,4})$/.test(productOf(raw)) && productOf(raw) === product,
+    "fm1pkg.js productOf == Python (PUNTO-1's identity, Melodee's development and release ones)");
 }
 
 /* ------------------------------------------------- update protocol (fm1ota.js) --- */
@@ -1557,7 +1557,7 @@ async function updater() {
   ok(got === "FM-1_900" && dev.bad === 0 && steps.includes("write") && steps.at(-1) === "done",
     `fm1ota.js: install: running firmware -> loader -> Melodee (${dev.served} reads)`);
 
-  for (const identity of ["FM-1_900", "FM-1_91040", "FM-1_91041"]) {
+  for (const identity of ["FM-1_753", "FM-1_900", "FM-1_91040", "FM-1_91041"]) {
     const stock = new FakeFM1(image, {identity, afterWrite:"FM-1_015", loader:STOCK_LOADER});
     const restored = await new Updater(stock.access).install(image, "FM-1_015", null, STOCK_LOADER);
     ok(restored === "FM-1_015" && stock.bad === 0,

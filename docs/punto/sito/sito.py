@@ -91,7 +91,7 @@ def page(lang, where):
     manual = [(a, b) for a, b in ch if slug(a) not in special.values()]
     index = "".join(f'<a href="#{slug(a)}"><b>{i + 1:02d}</b>{inline(a)}</a>' for i, (a, _) in enumerate(manual))
     body = "".join(f'<section class="chapter" id="{slug(a)}"><h2><b>{i + 1:02d}</b>{inline(a)}</h2>{b}</section>' for i, (a, b) in enumerate(manual))
-    log = re.split(r"(?=<h3>)", by[special["changelog"]]); log = log[1] + f'<details><summary>{t["older"]}</summary>{"".join(log[2:])}</details>'
+    log = re.split(r"(?=<h3>)", by[special["changelog"]]); log = log[1] + log[2] + f'<details><summary>{t["older"]}</summary>{"".join(log[3:])}</details>'
     install = re.sub(r"<strong>(PUNTO-1-v[\d.]+\.fwsc)</strong>", rf'<a href="{REPO}/releases/latest">\1</a>', by[special["install"]])
     faq = "".join(f"<details><summary>{q}</summary><p>{a}</p></details>" for q, a in t["faq"])
     fill = {**{k: x for k, x in t.items() if isinstance(x, str)}, "lang": lang, "index": index, "manual": body, "install_text": install, "changelog_text": log, "about": by[special["about"]].split("<h3>")[0],

@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Firmware manual, version 0.6
+Firmware manual, version 0.6.1
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -275,7 +275,7 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 
 1. **Make a backup** of your FM-1 before installing.
 2. Charge the battery and connect the synth with a USB data cable.
-3. Install the file **PUNTO-1-v0.6.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
+3. Install the file **PUNTO-1-v0.6.1.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_753.
 4. Do not unplug the cable or switch off until it has finished.
 
 > **If something goes wrong:** switch off, hold **OCT−** alone and switch on again. The synth goes into update mode and you can install a firmware again.
@@ -283,6 +283,10 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 PUNTO-1 comes without warranty: you install it at your own risk.
 
 ## Changelog
+
+### 0.6.1
+
+- PUNTO-1 has a name of its own for the update programs: FM-1_753 instead of FM-1_900. The rest is as in 0.6.
 
 ### 0.6
 

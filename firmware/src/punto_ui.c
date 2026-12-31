@@ -50,7 +50,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_OFF pc.off                             /* an icon that is off */
 #define PU_RED 0xF800u
 #ifndef PUNTO_VERSION
-#define PUNTO_VERSION "v0.6"
+#define PUNTO_VERSION "v0.6.1"
 #endif
 #define PU_HOLD_MS 1500u
 #define PU_ALL_MS 5000u
