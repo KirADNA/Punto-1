@@ -18,6 +18,7 @@ static const uint8_t PD_TWELFTHS[PD_DIVS] = {3, 4, 6, 8, 9, 12};   /* 1/16 1/8T 
 #define PD_LEN 8192u                             /* its line: 0.74 s at a quarter of the rate, mono, 16 KiB */
 static struct {
     volatile uint8_t v[NPART][PS_N];             /* 0..100 */
+    volatile int8_t own[NPART][4];               /* the sound's own knobs (punto_own.h) */
     volatile uint8_t m[PM_N];                    /* PM_TIME 0..PD_DIVS-1, the others 0..100 */
     volatile uint8_t trim[NPART];                /* the sound's level, 64: as it is (punto_sounds.h) */
     uint16_t tail[3];                            /* blocks a bus still runs */

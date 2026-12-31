@@ -212,6 +212,11 @@ static __attribute__((noinline,section(".audio_text"))) void p5_mod_samples_run(
 #else
 #define p5_mod_samples_run p5_mod_samples
 #endif
+#if MELODEE_PUNTO                                 /* PWA PWB MIXA MIXB in twos: all of the way from any patch, in the 7 bits a project has for them */
+#define P5_WAY 2
+#else
+#define P5_WAY 1
+#endif
 static __attribute__((noinline)) void p5_cache_update(track_t *t,p5_part_t *s,const uint8_t *p)
 {
     if(s->base_valid && !memcmp(s->input_key,p,55u) && !memcmp(s->base_e,t->p+P_E0,sizeof s->base_e))return;
@@ -231,10 +236,10 @@ static __attribute__((noinline)) void p5_cache_update(track_t *t,p5_part_t *s,co
     c->pa_env=(float)(q[P5_POLY_ENV]*85)/4096.0f;c->pa_b=(float)(q[P5_POLY_B]*35)/4096.0f;
     c->pf_env=(float)(q[P5_POLY_ENV]*226)/256.0f;c->pf_b=(float)(q[P5_POLY_B]*226)/256.0f;
     c->pw_env=(float)(q[P5_POLY_ENV]*64)/32768.0f;c->pw_b=(float)(q[P5_POLY_B]*258)/32768.0f;
-    c->pwm_a=(float)(q[P5_PW_A]*258+t->p[P_E4]*256)/32768.0f;
-    c->pwm_b=(float)(q[P5_PW_B]*258+t->p[P_E5]*256)/32768.0f;
-    c->la=(float)(clamp(q[P5_LEVEL_A]+t->p[P_E6],0,127)*258)/32768.0f;
-    c->lb=(float)(clamp(q[P5_LEVEL_B]+t->p[P_E7],0,127)*258)/32768.0f;c->ln=(float)(q[P5_NOISE]*258)/32768.0f;
+    c->pwm_a=(float)(q[P5_PW_A]*258+t->p[P_E4]*256*P5_WAY)/32768.0f;
+    c->pwm_b=(float)(q[P5_PW_B]*258+t->p[P_E5]*256*P5_WAY)/32768.0f;
+    c->la=(float)(clamp(q[P5_LEVEL_A]+t->p[P_E6]*P5_WAY,0,127)*258)/32768.0f;
+    c->lb=(float)(clamp(q[P5_LEVEL_B]+t->p[P_E7]*P5_WAY,0,127)*258)/32768.0f;c->ln=(float)(q[P5_NOISE]*258)/32768.0f;
     c->wheel=s->wheel;c->wheel_pitch=s->wheel_pitch;
 }
 static void p5_update_bend(track_t *t);

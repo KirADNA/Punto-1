@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Firmware manual, version 0.5.2
+Firmware manual, version 0.6
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -169,7 +169,7 @@ The knobs set the delay (DELAY, REPEATS) and the reverb (ROOM, TONE).
 
 ## The sound {.pagina}
 
-![SOUND, for the sounds that have it](img/sound.png) ![SHAPE](img/shape.png) ![EFFECTS](img/effects.png)
+![SOUND](img/sound.png) ![SHAPE](img/shape.png) ![EFFECTS](img/effects.png)
 
 **PRESETS** changes the selected track's sound:
 
@@ -177,14 +177,29 @@ The knobs set the delay (DELAY, REPEATS) and the reverb (ROOM, TONE).
 |---|---|
 | 1 BASS | Tight Bass, Solid Bass, Rubber Bass, Clavinet, Molten, Growl, Shred, Quake |
 | 2 LEAD | Elec. Guitar, Dirty Guitar, Synth Lead 1, Dirty Lead, Sync Lead, Theremin, Fuzz, Glitch, Chaos, Leap |
-| 3 SPEC | Reed Organ, Harpsicrud, Busted Dusted, Data Storm, Static, Void, Metal, Noise |
+| 3 SPEC | Data Storm, Metal, Noise, Clang, Laser FX, Coin Pluck, Reed Organ, Harpsicrud |
 | K KLEK | 808, 909, Analog, SID Digi, CR-78, FM |
 
 **EDIT** shapes it, one page after the other:
 
-- **SOUND**: four controls of that sound's own. Only some have it: Molten to Quake, Theremin to Leap, Static to Noise.
+- **SOUND**: four controls of that sound's own, with a drawing that shows what they change. Klek does not have it.
 - **SHAPE**: CUTOFF and RESO for the filter, ATK and REL for the attack and the tail.
 - **EFFECTS**: FUZZ, DELAY, REVERB and CHOR for that track.
+
+### SOUND: what the knobs do
+
+![Elec. Guitar](img/sound-cz.png) ![Rubber Bass](img/sound-sid.png) ![Tight Bass](img/sound-prophet.png) ![Solid Bass](img/sound-fm.png)
+
+| Sounds | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+|---|---|---|---|---|
+| Elec. Guitar, Dirty Guitar, Synth Lead 1, Clang | **BRIGHT** brightness | **MOVE** the sound moves by itself | **DETUNE** a second voice, out of tune | **LEN** length |
+| Rubber Bass, Sync Lead, Data Storm, Laser FX, Coin Pluck | **WAVE** shape: TRI, SAW, PULSE, NOISE | **WIDTH** from nasal to full | **RESO** the sound whistles | **DRIVE** distortion |
+| Tight Bass, Dirty Lead, Reed Organ, Harpsicrud | **WIDTH A** from nasal to full, first oscillator | **WIDTH B** the same, second oscillator | **MIX** more of one or of the other | **TUNE** the second one's pitch |
+| Solid Bass, Clavinet | **FEED** rougher | **DEPTH** more metallic | **RATIO** from warm to bell | **DETUNE** wider |
+
+The sounds from Molten to Quake, from Theremin to Leap, Metal and Noise have four controls of their own. On Glitch, **SHAKE** sets how many steps of the pattern jump an octave or are cut in two: at 0 the note stays still.
+
+If a knob's name is dim, it does nothing to that sound. For example, WIDTH only works with WAVE on PULSE.
 
 ## GLO: general settings
 
@@ -194,7 +209,7 @@ The knobs set the delay (DELAY, REPEATS) and the reverb (ROOM, TONE).
 |---|---|
 | KNOB 1 **QUANT** | Puts the three loops in time: OFF, 1/16, 1/8 and the triplets 1/16T and 1/8T |
 | KNOB 2 **SWING** | How much the rhythm swings, from 0 to 100 |
-| KNOB 3 **KEY** | Raises or lowers loops and keyboard, up to 12 semitones |
+| KNOB 3 **KEY** | The key of loops and keyboard: a note, from G to F#. C is where it begins |
 | KNOB 4 **BPM** | The tempo |
 
 QUANT only changes what you hear: the notes stay recorded as you played them, and with OFF they go back to their place.
@@ -265,7 +280,7 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 
 1. **Make a backup** of your FM-1 before installing.
 2. Charge the battery and connect the synth with a USB data cable.
-3. Install the file **PUNTO-1-v0.5.2.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
+3. Install the file **PUNTO-1-v0.6.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
 4. Do not unplug the cable or switch off until it has finished.
 
 > **If something goes wrong:** switch off, hold **OCT−** alone and switch on again. The synth goes into update mode and you can install a firmware again.
@@ -273,6 +288,14 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 PUNTO-1 comes without warranty: you install it at your own risk.
 
 ## Changelog
+
+### 0.6
+
+- Every sound of BASS, LEAD and SPEC has the SOUND page, with four controls and a drawing.
+- Elec. Guitar and Dirty Guitar stop when you let the key go.
+- Glitch keeps time with the BPM.
+- New in SPEC: Clang, Laser FX, Coin Pluck. Busted Dusted, Static and Void stay only in music already saved.
+- KEY is a note.
 
 ### 0.5.2
 

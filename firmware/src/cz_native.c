@@ -9,6 +9,26 @@
  * See docs/CZ1_SYSEX.md for sources and remaining calibration limits. */
 #include "performance_options.h"
 #include "x0x/fastmath.h"
+#if MELODEE_PUNTO
+#include "punto_sound.h"
+/* PUNTO-1: BRIGHT how far the wave is bent, MOTION it bends and unbends by itself, DETUNE the second line sharp,
+ * LENGTH how long the note lasts: what falls does so slower or faster; short: it dies away even where it would hold */
+static struct { float mul, add, move, turn, sharp, fall, die; uint8_t on; } cz_own[NPART];
+static void cz_own_block(uint32_t p)
+{
+    const volatile int8_t *k = psnd.own[p];
+    float b = (float)k[0] * (1.0f / 50.0f), l = (float)k[3] * (1.0f / 50.0f), d = (float)k[2] * 0.01f;
+    cz_own[p].on = k[0] || k[1] || k[2] || k[3];
+    cz_own[p].turn += 0.45f * (float)CTL / (float)FS;
+    if (cz_own[p].turn >= 1.0f) cz_own[p].turn -= 1.0f;
+    cz_own[p].mul = b < 0 ? 1.0f + b : 1.0f - 0.8f * b;
+    cz_own[p].add = b < 0 ? 0 : 1023.0f * 0.8f * b;
+    cz_own[p].move = (float)k[1] * 4.5f;
+    cz_own[p].sharp = 0.3f * d * d;
+    cz_own[p].fall = fm_exp2f(-3.0f * l);
+    cz_own[p].die = l < 0 ? -12.0f * l * l * (float)CTL / (float)FS : 0;
+}
+#endif
 
 static const uint16_t CZ_AMP[128] = {
     0,4,5,5,5,6,6,7,7,8,8,9,9,10,11,12,
@@ -66,6 +86,9 @@ static void cz_native_block(track_t *t)
 {
     cz_part_t *c=cz_part((uint32_t)(t-trk)%NTRK);
     const uint8_t *b=cz_patch_of((uint32_t)(t-trk)%NTRK)->raw;
+#if MELODEE_PUNTO
+    cz_own_block((uint32_t)(t-trk)%NPART);
+#endif
     if(c->native_valid && !memcmp(c->native_raw,b,128u))return;
     memcpy(c->native_raw,b,128u);c->native_valid=1;
     for(uint32_t l=0;l<2u;l++)for(uint32_t e=0;e<3u;e++){
@@ -178,6 +201,24 @@ static __attribute__((noinline)) uint32_t cz_native_inc(float note,int32_t fine)
     float hz=(float)tuning_a4*fm_exp2f((note-69.0f)*(1.0f/12.0f));
     return (uint32_t)fm_clampf(hz*(4294967296.0f/FS)*(1.0f+(float)fine*(1.0f/4096.0f)),0.0f,2147483520.0f);
 }
+#if MELODEE_PUNTO
+/* (once a block, apart from the loop over the lines: a sound left as it is does not pay for them) */
+static __attribute__((noinline)) float cz_own_fall(uint32_t p,const cz_native_env_t *eg,const cz_native_def_t *df,uint32_t gate)
+{
+    return eg->stage<=df->end && (gate || df->sustain>df->end) && (eg->stage==df->end || df->level[eg->stage]<eg->level)?cz_own[p].fall:1.0f;
+}
+static __attribute__((noinline)) void cz_own_die(uint32_t p,float ticks,float *amp)
+{
+    float g=ticks*cz_own[p].die;
+    if(!(cz_own[p].die>0))return;
+    amp[0]*=fm_exp2f(-fm_minf(g-cz_own[p].die,60.0f));amp[1]*=fm_exp2f(-fm_minf(g,60.0f));
+}
+static __attribute__((noinline)) float cz_own_bend(uint32_t p,uint32_t l,float depth)
+{
+    float u=cz_own[p].turn+(l?0.3f:0);u-=(float)(uint32_t)u;
+    return depth*cz_own[p].mul+cz_own[p].add+cz_own[p].move*(u<0.5f?4.0f*u-1.0f:3.0f-4.0f*u);
+}
+#endif
 static __attribute__((noinline)) void cz_native_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
 {
     if(!n)return;
@@ -199,6 +240,10 @@ static __attribute__((noinline)) void cz_native_render(track_t *t,voice_t *v,int
         float depth=cz_native_env_tick(&c->native_eg[l][1],&defs[src][1],v->gate);
         uint32_t kfn=v->note>36u?v->note-36u:0u;
         float rate_scale=1.0f+(float)((b[16u+off]&15u)*kfn)*(1.0f/96.0f);
+#if MELODEE_PUNTO
+        uint32_t own=(uint32_t)(t-trk)%NPART;
+        if(cz_own[own].on)rate_scale*=cz_own_fall(own,&c->native_eg[l][2],&defs[src][2],v->gate);
+#endif
         uint32_t release = midi_verb[t-trk];
         if (release && !v->gate) {
             cz_native_env_t *eg = &c->native_eg[l][2];
@@ -210,6 +255,9 @@ static __attribute__((noinline)) void cz_native_render(track_t *t,voice_t *v,int
          * amplitude and frequency preparation cannot affect next-note state. */
         if(!heard)continue;
         amp[l][1]=cz_native_amp(c->native_eg[l][2].level,al,av,v->vel);
+#if MELODEE_PUNTO
+        if(cz_own[own].on)cz_own_die(own,(float)c->vib_ticks,amp[l]);
+#endif
         float difference=amp[l][1]-amp[l][0];
         step[l]=n==CTL?difference*(1.0f/CTL):difference/(float)n;
         uint32_t pv=15u-(b[54u+off]>>4),wv=15u-(b[37u+off]>>4);
@@ -218,6 +266,9 @@ static __attribute__((noinline)) void cz_native_render(track_t *t,voice_t *v,int
         uint32_t kf=b[18u+off],kfnote=v->note>36u?v->note-36u:0u;
         depth*=(!kf || !kfnote)?1.0f:96.0f/(float)(96u+kf*kfnote);
         float det=l?((float)b[3]+(float)(b[2]>>2)*(1.0f/64.0f))*(b[1]?-1.0f:1.0f):0.0f;
+#if MELODEE_PUNTO
+        if(cz_own[own].on){depth=cz_own_bend(own,l,depth);if(l)det+=cz_own[own].sharp;}
+#endif
         float nt=fm_clampf((float)m->pitch16*(1.0f/16.0f)+oct+vib+pitch+det,0.0f,2047.0f/16.0f);
         cz_native_freq_t *f=&c->native_freq;
         if(!((f->valid>>l)&1u) || f->note[l]!=nt || f->fine[l]!=m->fine || f->a4[l]!=tuning_a4){

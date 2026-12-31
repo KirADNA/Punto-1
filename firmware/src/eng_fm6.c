@@ -272,8 +272,23 @@ static int fm6_eff_build(const track_t *t)
     {
         uint8_t *p = fm6_eff[tr].p;
         uint32_t alg = e[0] >= 1 && e[0] <= 32 ? (uint32_t)e[0] - 1u : p[FP_ALG] & 31u;
+#if MELODEE_PUNTO
+        if (e[1] > 0) {                          /* FEEDBACK (punto_own.h) where it is heard, on the loudest carrier's modulator: */
+            if (alg == 0) alg = 1;               /* .. algorithm 2 is 1 with it there; 5 has three pairs alike: their places change */
+            else if (alg == 4u) for (k = 0; k < 2u * FP_OP; k++) { uint8_t was = p[k]; p[k] = p[4u * FP_OP + k]; p[4u * FP_OP + k] = was; }
+            p[FP_FB] = (uint8_t)clamp(e[1], 0, 7);
+            uint8_t *lv = &p[(alg == 4u ? 0u : 4u * FP_OP) + FP_OL];
+            *lv = (uint8_t)clamp(*lv + 2 * e[1], 0, 99);     /* (and it bends more) */
+        }
+        if (e[6] > 0 && (alg == 0 || alg == 1u)) {       /* DETUNE: the other pair becomes a second voice like the first, louder and louder */
+            memcpy(p + 2u * FP_OP, p + 4u * FP_OP, 2u * FP_OP);
+            p[3u * FP_OP + FP_OL] = (uint8_t)clamp(p[3u * FP_OP + FP_OL] - 22 + e[6] * 16 / 127, 0, 99);
+        }
+        p[FP_ALG] = (uint8_t)alg;
+#else
         p[FP_ALG] = (uint8_t)alg;
         p[FP_FB] = (uint8_t)clamp(p[FP_FB] + e[1], 0, 7);
+#endif
         car = fm6_carriers(alg);
         meg = clamp(e[4], -64, 63) * 40 / 64;               /* MEG: rate steps (+ slower) */
         step = clamp(e[6], 0, 127) * (12 * 13981) / 127;    /* DTUN: up to 12 cents a step (1 cent = 13981) */
@@ -286,6 +301,9 @@ static int fm6_eff_build(const track_t *t)
                 fm6_eff[tr].dt[ki] = SPREAD[n++] * step;
                 continue;
             }
+#if MELODEE_PUNTO
+            fm6_eff[tr].dt[ki] = ki < 5u ? fm6_eff[tr].dt[ki + 1u] : 0;      /* (with its carrier: the voice is out of tune, not its colour) */
+#endif
             if (!op[FP_MODE])
                 op[FP_FC] = (uint8_t)clamp(op[FP_FC] + e[3], 0, 31);
             for (j = 0; j < 4u; j++)

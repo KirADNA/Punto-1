@@ -32,6 +32,7 @@ ul, ol { margin: 0 0 3mm; padding-left: 5mm; } li { margin-bottom: .9mm; break-i
 table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 8.6pt; line-height: 1.4; }
 th { text-align: left; color: #9a9a9a; font-weight: 500; padding: 1mm 3mm 1mm 0; border-bottom: 1px solid #f4b71e; }
 td { padding: 1.4mm 3mm 1.4mm 0; border-bottom: 1px solid #2c2c2c; vertical-align: top; } td:first-child { color: #fff; font-weight: 500; white-space: nowrap; }
+td:first-child:nth-last-child(5) { white-space: normal; width: 25%; }
 table { break-inside: avoid; }
 .pics { display: flex; gap: 4mm; margin: 2mm 0 4mm; break-inside: avoid; }
 figure { margin: 0; width: 37.8mm; } figure img { width: 100%; display: block; border: 1px solid #444; border-radius: 1.6mm; }

@@ -23,8 +23,9 @@ at(76.6); s.tap("REC", 90, 0); s.tap("HOME"); at(110); shot("mixer"); at(199); s
 s.turn("SELECT", 2); s.turn("ALGORITHM", 20); shot("klek"); s.turn("SELECT", -3); s.wait(1700);
 s.tap("SEQ"); s.tap("SEQ", 90, 400); s.turn("K1", 1); for (let i = 0; i < 30; i++) s.turn("K1", -1, 20); s.turn("K1", 5, 60); s.turn("K4", 1, 200); s.wait(400); shot("notes");
 s.tap("GLO", 90, 300); s.turn("K1", 1, 200); s.wait(1700); shot("global"); s.turn("K1", -1); s.tap("GLO", 90, 1700); shot("look");
-s.tap("EDIT", 90, 300); s.wait(500); shot("shape"); s.tap("EDIT", 90, 500); shot("effects");
-s.turn("PRESETS", 4, 300); s.wait(1800); s.tap("HOME"); s.tap("EDIT", 90, 700); shot("sound"); s.tap("HOME");
+s.tap("EDIT", 90, 700); shot("sound-prophet"); s.tap("EDIT", 90, 700); shot("shape"); s.tap("EDIT", 90, 500); shot("effects"); s.tap("HOME");
+const own = (select, preset, name) => { if (select) s.turn("SELECT", select); if (preset) s.turn("PRESETS", preset, 300); s.wait(1800); s.tap("HOME"); s.tap("EDIT", 90, 700); shot(name); s.tap("HOME"); };
+own(0, 1, "sound-fm"); own(0, 1, "sound-sid"); own(1, 0, "sound-cz"); own(-1, 2, "sound");
 s.down("FX"); s.wait(500); s.key(4, 1); s.wait(300); shot("perform"); s.key(4, 0); s.up("FX"); s.wait(300);
 s.tap("LFO"); s.tap("ENV"); s.down("ARP"); s.wait(2000); shot("icone"); s.up("ARP"); s.tap("LFO"); s.tap("LFO"); s.tap("ENV"); s.wait(1500);
 s.tap("PLAY", 60, 500); s.tap("SAVE", 90, 300); s.turn("K1", 1, 300); s.turn("K3", 1, 200); shot("song-nuovo"); s.tap("SAVE", 90, 600); s.turn("K2", 1, 200); s.wait(1800); shot("song");

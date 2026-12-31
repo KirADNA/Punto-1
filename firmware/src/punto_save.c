@@ -10,9 +10,11 @@
 #define PV_SONG 86u                              /* .. and since v0.4: how many blocks, which one is here, SONG; the blocks are in */
 #define PV_QUANT 87u                             /* .. and since v0.4.2: QUANT */
 #define PV_KLEK 88u                              /* .. and since v0.5.1: the blocks' Klekiness, in their pattern after all the rest of them */
+#define PV_OWN 89u                               /* .. and since v0.6: the loops' sounds' own knobs (punto_own.h) */
 #define PV_BANK 15u                              /* .. this pattern of Klek's track, that nobody plays: four values a step */
 static pattern_t pv_song __attribute__((section(".pool")));
-#define PV_N (1u + NPART * PS_N + PM_N + NPART + 9u + NLOOP * 5u + 1u + 4u + 2u + 1u)
+#define PV_OWN_AT (1u + NPART * PS_N + PM_N + NPART + 8u + NLOOP * 4u + 1u + 1u + NLOOP + 1u + 3u + 2u + 1u)
+#define PV_N (PV_OWN_AT + 1u + NLOOP * 4u)
 _Static_assert(PV_N <= NLOOP * 32u, "what is ours fits in the loops' drum voicings");
 /* the blocks to pv_song, or from it: a value after the other, 0..127 */
 static void punto_save_one(uint32_t *i, int put, volatile uint8_t *v, uint32_t least, uint32_t max)
@@ -112,6 +114,8 @@ static uint32_t punto_save(void)
     punto_save_put(&i, PV_QUANT);
     punto_save_put(&i, punto.quant);
     punto_save_put(&i, PV_KLEK);
+    punto_save_put(&i, PV_OWN);                  /* (at PV_OWN_AT) */
+    for (k = 0; k < NLOOP; k++) for (j = 0; j < 4u; j++) punto_save_put(&i, punto_own(k, j));
     punto_song_keep();
     pattern_read(KLEK, PB_BLANK, &pv_song);      /* (blank) */
     punto_save_blocks(1, psong.n, 1);
@@ -189,6 +193,10 @@ static int punto_load(void)
             j = 1;
         }
     }
+    i = PV_OWN_AT;                               /* (an older save: as its sounds are) */
+    if (punto_save_get(&i, 127) == PV_OWN)
+        for (k = 0; k < NLOOP; k++) for (uint32_t q = 0; q < 4u; q++) punto_own_keep(k, q, punto_save_get(&i, 127));
+    else for (k = 0; k < NLOOP; k++) punto_own_reset(k);
     punto.at = punto.frac = 0;
     punto.cut = punto.hand = 0;
     punto_lcm();

@@ -388,7 +388,7 @@ int main(int argc, char **argv)
     fm1_in.notes = 0; p_run(8000); p_frame();
     bad += pcheck("a key: the loop gives way, and comes back", hand && !punto.hand);
     p_turn(EN_SELECT, -1);
-    p_tap(B_EDIT); p_turn(EN_K1, -30); shot("g2_edit");
+    p_tap(B_EDIT); p_tap(B_EDIT); p_turn(EN_K1, -30); shot("g2_edit");
     bad += pcheck("EDIT: the selected track's sound", psnd.v[0][PS_CUT] < 80 && psnd.v[1][PS_CUT] == 100 && gray());
     p_run(1300); p_frame(); shot("g3_edit");
     p_tap(B_EDIT); p_turn(EN_K2, 12); p_run(1300); p_frame(); shot("g4_edit2");
@@ -410,7 +410,7 @@ int main(int argc, char **argv)
     p_tap(B_EDIT); int second = punto_ui_page() == PU_EDIT; p_tap(B_EDIT); second &= punto_ui_page() == PU_EDIT2; p_tap(B_EDIT);
     bad += pcheck("EDIT with LAVA: its own knobs, the filter, the effects, and round", first && second && punto_ui_page() == PU_CHAR && gray());
     p_turn(EN_PRESET, -1); shot("gb_clavinet");
-    bad += pcheck(".. a sound without: the filter at once", punto_ui_page() == PU_EDIT);
+    bad += pcheck(".. an FM sound: its own too", punto_ui_page() == PU_CHAR && !strcmp(punto_own_label(0, 0), "FEEDBACK"));
     p_turn(EN_PRESET, 100); int last = pu.sound[0] == 8; p_turn(EN_PRESET, -100);
     bad += pcheck("PRESETS stops at the ends", last && pu.sound[0] == 1 && trk[0].eng_req == ENGI_PROPHET);
     p_turn(EN_SELECT, 2); p_turn(EN_PRESET, 1); shot("gc_special"); int sp = pu.sound[2] == 2 && pu.sound[0] == 1;
@@ -440,9 +440,16 @@ int main(int argc, char **argv)
         }
         apart &= end <= 236;
     }
+    for (uint32_t q = 0; q < 4; q++) {
+        int32_t at[4], end = 0;
+        const char *nm[4]; for (uint32_t i = 0; i < 4; i++) nm[i] = PUNTO_OWN[q][i].brief;
+        punto_ui_apart(nm, at);
+        for (uint32_t i = 0; i < 4; i++) { int32_t w = text_w(TY_LB, nm[i]); if (at[i] - w / 2 < end + 5) { apart = 0; printf("  %s too near: from %d, after %d\n", nm[i], at[i] - w / 2, end); } end = at[i] + w / 2; }
+        apart &= end <= 238;
+    }
     bad += pcheck(".. every synth's names fit side by side", apart);
     p_turn(EN_PRESET, -100);
-    p_turn(EN_SELECT, -2); p_tap(B_HOME); p_tap(B_EDIT); p_tap(B_EDIT);
+    p_turn(EN_SELECT, -2); p_tap(B_HOME); p_tap(B_EDIT); p_tap(B_EDIT); p_tap(B_EDIT);
     p_press(B_FX); p_run(500); let_go();
     bad += pcheck("FX held and let go: the page before, the keys are notes", punto_ui_page() == PU_EDIT2 && !punch_panel_lock);
     p_press(B_FX); shot("g5_fx");
@@ -614,31 +621,35 @@ int main(int argc, char **argv)
     bad += pcheck(".. again: the credits, all the way down, and back", cred);
     /* EDIT: the sound drawn */
     punto.theme = 0; p_tap(B_HOME); p_frame(); int seen = 1;
-    static const struct { uint8_t t, n; const char *name; } H1S[5] = {{0, 4, "lava"}, {1, 5, "ink"}, {2, 1, "urchin"}, {1, 9, "pip"}, {2, 9, "haunt"}};
-    for (uint32_t q = 0; q < 5; q++) {
+    static const struct { uint8_t t, n; const char *name; } H1S[12] = {{0, 4, "lava"}, {1, 5, "ink"}, {2, 1, "urchin"}, {1, 9, "pip"}, {2, 9, "haunt"}, {1, 0, "cz"}, {0, 2, "sid"}, {0, 0, "prophet"}, {0, 1, "fm"}, {1, 4, "sid_saw"}, {2, 0, "sid_noise"}, {2, 6, "reed"}};
+    for (uint32_t q = 0; q < 12; q++) {
         char n[24]; song.sel = H1S[q].t; punto_ui_sound(song.sel, H1S[q].n); p_run(100); p_tap(B_EDIT); p_run(1300);
         seen &= punto_ui_page() == PU_CHAR;
         static const int16_t K[4][4] = {{45, 50, 40, 20}, {0, 0, 0, 0}, {100, 100, 100, 100}, {60, 40, 75, 60}};
         for (uint32_t c = 0; c < 4; c++) {
-            for (uint32_t k = 0; k < 4; k++) trk[song.sel].p[P_E1 + k] = K[c][k];
+            for (uint32_t k = q > 9 ? 1 : 0; k < 4; k++) if (punto_own_works(song.sel, k)) punto_own_set(song.sel, k, K[c][k] * punto_own_max(song.sel, k) / 100);
             if (c != 1) { fm1_in.notes = host_notes = 1u << 5; p_run(60); p_frame(); }
-            p_run(60); p_frame(); snprintf(n, sizeof n, "v%u%u_%s", q, c, H1S[q].name); shot(n);
+            p_run(60); p_frame(); snprintf(n, sizeof n, "v%02u%u_%s", q, c, H1S[q].name); shot(n);
             fm1_in.notes = host_notes = 0; p_run(1200); p_frame();
         }
-        for (uint32_t k = 0; k < 4; k++) for (uint32_t c = 0; c < 4; c++) trk[song.sel].p[P_E1 + c] = 60;
+        for (uint32_t k = 0; k < 4; k++) for (uint32_t c = q > 8 && q < 11 ? 1 : 0; c < 4; c++) if (punto_own_works(song.sel, c)) punto_own_set(song.sel, c, 60 * punto_own_max(song.sel, c) / 100 + (punto_own_max(song.sel, c) == 3));
         for (uint32_t k = 0; k < 4; k++) {
+            if (!punto_own_works(song.sel, k)) {         /* (dim, and it does not turn) */
+                uint32_t was = punto_own(song.sel, k); p_turn(EN_K1 + k, 9); seen &= was == punto_own(song.sel, k); continue;
+            }
+            uint32_t mx = punto_own_max(song.sel, k), mid = punto_own(song.sel, k);
             int other = 0;                       /* (they move: at one instant two may look the same) */
             for (uint32_t a = 0; a < 4 && !other; a++) {
                 if (a) p_run(130);
                 uint32_t base = view_hash(); seen &= base == view_hash();
-                trk[song.sel].p[P_E1 + k] = 95; other = view_hash() != base; trk[song.sel].p[P_E1 + k] = 60;
+                punto_own_set(song.sel, k, mx > 20 ? mx * 95 / 100 : mid == mx ? 0 : mx); other = view_hash() != base; punto_own_set(song.sel, k, mid);
             }
             if (!other) printf("  %s: knob %u changes nothing\n", H1S[q].name, k + 1); seen &= other;
         }
         p_tap(B_HOME);
     }
-    bad += pcheck("EDIT: each h1 synth's own drawing, each knob changes it", seen);
-    song.sel = 0; punto_ui_sound(0, 0); p_run(100); p_tap(B_EDIT); p_run(1300); p_frame(); seen = punto_ui_page() == PU_EDIT;
+    bad += pcheck("EDIT: every engine's own drawing, each knob changes it, or does not turn", seen);
+    song.sel = 0; punto_ui_sound(0, 0); p_run(100); p_tap(B_EDIT); p_tap(B_EDIT); p_run(1300); p_frame(); seen = punto_ui_page() == PU_EDIT;
     for (uint32_t c = 0; c < 5; c++) {
         static const uint8_t V[5][8] = {{100, 0, 0, 0, 0, 0, 0, 0}, {55, 45, 60, 0, 20, 55, 45, 30}, {30, 100, 0, 80, 100, 100, 100, 100}, {70, 30, 100, 100, 0, 60, 0, 0}, {0, 0, 40, 40, 50, 0, 100, 0}};
         char n[24]; for (uint32_t k = 0; k < 8; k++) psnd.v[0][k] = V[c][k];

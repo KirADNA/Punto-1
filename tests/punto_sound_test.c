@@ -550,6 +550,50 @@ static int test_scales(void)
     good = check(b, good);
     return good + check(".. with SEL and KEY too, and from the loop as played", home);
 }
+/* SOUND's knobs, on every sound that is not h1's: untouched, the sound is the preset's; each that works is heard, none
+ * leaves it silent or too loud */
+static void one_note(uint32_t t, uint32_t k, int knob, uint32_t v, float *to)
+{
+    reset(ENGI_FM6); choose(t, k);
+    if (knob >= 0) punto_own_set(0, (uint32_t)knob, v);
+    vage = 0; run(0.1); npcm = 0; input_on(&trk[0], t ? 57 : 41, 100); run(0.5);
+    memcpy(to, pcm, FS / 2 * sizeof *to);
+}
+static int test_own(void)
+{
+    static float a[FS], b[FS];
+    int heard = 1, sound = 1, kept = 1, n = 0; double least = 9;
+    for (uint32_t t = 0; t < NLOOP; t++) for (uint32_t k = 0; k < punto_sounds(t); k++) {
+        if (PUNTO_SOUND[t][k].engine == ENGI_H1) continue;
+        const char *s = PUNTO_SOUND[t][k].name;
+        int16_t e[8], was[8]; uint32_t mx[4], at[4]; int works[4];
+        reset(ENGI_FM6); host_preset(&trk[0], PUNTO_SOUND[t][k].engine, PUNTO_SOUND[t][k].preset); memcpy(was, &trk[0].p[P_E0], sizeof was);
+        reset(ENGI_FM6); choose(t, k); memcpy(e, &trk[0].p[P_E0], sizeof e); kept &= !memcmp(e, was, sizeof e);
+        for (uint32_t q = 0; q < 4; q++) {
+            mx[q] = punto_own_max(0, q); at[q] = punto_own(0, q); works[q] = punto_own_works(0, q);
+            if (at[q] > mx[q]) { kept = 0; printf("  %s, knob %u: %u of %u\n", s, q + 1, at[q], mx[q]); }
+        }
+        one_note(t, k, -1, 0, a); one_note(t, k, -1, 0, a);      /* (twice: the noise as after any other) */
+        double l = level(0.005, 0.45);
+        for (uint32_t q = 0; q < 4; q++) {
+            double most = 0;
+            if (!works[q]) continue;
+            for (uint32_t v = 0; v < 3; v++) {
+                double d = 0, x = 0, m;
+                one_note(t, k, (int)q, mx[q] * v / 2, b); m = level(0.005, 0.45);
+                for (uint32_t i = 0; i < FS / 2; i++) { d += (b[i] - a[i]) * (b[i] - a[i]); x += a[i] * a[i]; }
+                most = fmax(most, sqrt(d / x));
+                if (m < l * 0.08 || m > l * 3.2) { sound = 0; printf("  %s, knob %u at %u: %.0f, it was %.0f\n", s, q + 1, mx[q] * v / 2, m, l); }
+            }
+            n++; least = fmin(least, most);
+            if (most < 0.08) { heard = 0; printf("  %s, knob %u: %.2f\n", s, q + 1, most); }
+        }
+    }
+    char c[100];
+    int bad = check("SOUND: until a knob turns, the sounds are the presets'", kept);
+    snprintf(c, sizeof c, ".. %d knobs that work, each heard (the least %.2f)", n, least);
+    return bad + check(c, heard) + check(".. and all along they still sound, not too loud", sound);
+}
 static int test_free(void)                       /* every sound, its filter shut: once let go the voices are free again */
 {
     int good = 1;
@@ -616,7 +660,7 @@ static int test_click(void)
 }
 int main(void)
 {
-    int bad = test_click() + test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_scales() + test_free() + test_load();
+    int bad = test_click() + test_off() + test_engines() + test_delay() + test_shared() + test_lists() + test_quarter() + test_quarter_loop() + test_scales() + test_free() + test_own() + test_load();
     if (bad) printf("punto sound: %d FAILED\n", bad);
     return bad != 0;
 }

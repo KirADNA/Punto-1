@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Manuale del firmware, versione 0.5.2
+Manuale del firmware, versione 0.6
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -169,7 +169,7 @@ Le manopole regolano l'eco (DELAY, REPEATS) e il riverbero (ROOM, TONE).
 
 ## Il suono {.pagina}
 
-![SOUND, per i suoni che ce l'hanno](img/sound.png) ![SHAPE](img/shape.png) ![EFFECTS](img/effects.png)
+![SOUND](img/sound.png) ![SHAPE](img/shape.png) ![EFFECTS](img/effects.png)
 
 **PRESETS** cambia il suono della traccia scelta:
 
@@ -177,14 +177,29 @@ Le manopole regolano l'eco (DELAY, REPEATS) e il riverbero (ROOM, TONE).
 |---|---|
 | 1 BASS | Tight Bass, Solid Bass, Rubber Bass, Clavinet, Molten, Growl, Shred, Quake |
 | 2 LEAD | Elec. Guitar, Dirty Guitar, Synth Lead 1, Dirty Lead, Sync Lead, Theremin, Fuzz, Glitch, Chaos, Leap |
-| 3 SPEC | Reed Organ, Harpsicrud, Busted Dusted, Data Storm, Static, Void, Metal, Noise |
+| 3 SPEC | Data Storm, Metal, Noise, Clang, Laser FX, Coin Pluck, Reed Organ, Harpsicrud |
 | K KLEK | 808, 909, Analog, SID Digi, CR-78, FM |
 
 **EDIT** lo modifica, una pagina dopo l'altra:
 
-- **SOUND**: quattro comandi propri di quel suono. C'è solo per alcuni, da Molten a Quake, da Theremin a Leap, da Static a Noise.
+- **SOUND**: quattro comandi propri di quel suono, con un disegno che mostra che cosa cambiano. Klek non ce l'ha.
 - **SHAPE**: CUTOFF e RESO per il filtro, ATK e REL per l'attacco e la coda.
 - **EFFECTS**: FUZZ, DELAY, REVERB e CHOR per quella traccia.
+
+### SOUND: che cosa fanno le manopole
+
+![Elec. Guitar](img/sound-cz.png) ![Rubber Bass](img/sound-sid.png) ![Tight Bass](img/sound-prophet.png) ![Solid Bass](img/sound-fm.png)
+
+| Suoni | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+|---|---|---|---|---|
+| Elec. Guitar, Dirty Guitar, Synth Lead 1, Clang | **BRIGHT** brillantezza | **MOVE** il suono si muove da solo | **DETUNE** una seconda voce scordata | **LEN** durata |
+| Rubber Bass, Sync Lead, Data Storm, Laser FX, Coin Pluck | **WAVE** forma: TRI, SAW, PULSE, NOISE | **WIDTH** da nasale a pieno | **RESO** il suono fischia | **DRIVE** distorsione |
+| Tight Bass, Dirty Lead, Reed Organ, Harpsicrud | **WIDTH A** da nasale a pieno, primo oscillatore | **WIDTH B** lo stesso, secondo oscillatore | **MIX** più l'uno o più l'altro | **TUNE** altezza del secondo |
+| Solid Bass, Clavinet | **FEED** più ruvido | **DEPTH** più metallico | **RATIO** da caldo a campana | **DETUNE** più largo |
+
+I suoni da Molten a Quake, da Theremin a Leap, Metal e Noise hanno i loro quattro comandi. Su Glitch, **SHAKE** sceglie quanti passi dello schema saltano d'ottava o si spezzano: a 0 la nota resta ferma.
+
+Se il nome di una manopola è spento, su quel suono non fa niente. Per esempio WIDTH funziona solo con WAVE su PULSE.
 
 ## GLO: impostazioni generali
 
@@ -194,7 +209,7 @@ Le manopole regolano l'eco (DELAY, REPEATS) e il riverbero (ROOM, TONE).
 |---|---|
 | KNOB 1 **QUANT** | Mette a tempo i tre giri: OFF, 1/16, 1/8 e le terzine 1/16T e 1/8T |
 | KNOB 2 **SWING** | Quanto dondola il ritmo, da 0 a 100 |
-| KNOB 3 **KEY** | Alza o abbassa giri e tastiera, fino a 12 semitoni |
+| KNOB 3 **KEY** | La tonalità di giri e tastiera: una nota, da G a F#. C è quella di partenza |
 | KNOB 4 **BPM** | La velocità |
 
 QUANT cambia solo quello che senti: le note restano registrate come le hai suonate, e con OFF tornano al loro posto.
@@ -265,7 +280,7 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 
 1. **Fai un backup** del tuo FM-1 prima di installare.
 2. Carica la batteria e collega il synth con un cavo USB per dati.
-3. Installa il file **PUNTO-1-v0.5.2.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
+3. Installa il file **PUNTO-1-v0.6.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
 4. Non staccare il cavo e non spegnere finché non ha finito.
 
 > **Se qualcosa va storto:** spegni, tieni premuto **OCT−** da solo e riaccendi. Il synth entra in modalità aggiornamento e puoi installare di nuovo un firmware.
@@ -273,6 +288,14 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
 ## Changelog
+
+### 0.6
+
+- Tutti i suoni di BASS, LEAD e SPEC hanno la pagina SOUND, con quattro comandi e un disegno.
+- Elec. Guitar e Dirty Guitar si fermano quando lasci il tasto.
+- Glitch va a tempo con i BPM.
+- Nuovi in SPEC: Clang, Laser FX, Coin Pluck. Busted Dusted, Static e Void restano solo nella musica già salvata.
+- KEY è una nota.
 
 ### 0.5.2
 

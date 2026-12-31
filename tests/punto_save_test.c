@@ -82,6 +82,35 @@ int main(void)
     bad += scheck("a sound off the list: still there with its level; the old guitar: the new one", put && pu.sound[2] == 10 && trk[2].eng_req == ENGI_H1 &&
         trk[2].p[P_E0] == H1_STATIC && psnd.trim[2] == 110 && cz_patch_of(1)->raw[24] == (128u | 55u) && cz_patch_of(1)->raw[73] == 48u);
     reset(); off_and_on();
+    /* the sounds' own knobs: where they were, and the sounds with them; an older save: as its sounds are */
+    static const uint8_t OWN[3][4] = {{0, 71, 23, 64}, {83, 12, 40, 21}, {30, 48, 77, 31}};
+    int16_t e[3][8]; int8_t at[3][4];
+    pick(0, 2); pick(1, 0); pick(2, 7);
+    for (uint32_t t = 0; t < 3; t++) for (uint32_t k = 0; k < 4; k++) punto_own_set(t, k, OWN[t][k]);
+    for (uint32_t t = 0; t < 3; t++) { memcpy(e[t], &trk[t].p[P_E0], sizeof e[t]); memcpy(at[t], (void *)psnd.own[t], 4); }
+    int hold = punto_save() == 0; off_and_on(); memset((void *)psnd.own, 9, sizeof psnd.own); hold &= punto_load();
+    for (uint32_t t = 0; t < 3; t++) {
+        hold &= !memcmp(e[t], &trk[t].p[P_E0], sizeof e[t]) && !memcmp(at[t], (void *)psnd.own[t], 4);
+        for (uint32_t k = 0; k < 4; k++) hold &= punto_own(t, k) == OWN[t][k];
+    }
+    bad += scheck("SOUND's knobs: back where they were, on CZ-1, SID and Prophet", hold);
+    for (uint32_t n = 0; n < 10; n++) for (uint32_t end = 0; end < 2; end++) {      /* every sound, at both ends: a project has 7 bits a value */
+        for (uint32_t t = 0; t < 3; t++) {
+            pick(t, n % punto_sounds(t));
+            for (uint32_t k = 0; k < 4; k++) punto_own_set(t, k, end ? punto_own_max(t, k) : 0);
+            for (uint32_t k = 0; k < 8; k++) {
+                const param_desc_t *d = param_desc_of(trk[t].eng_req, P_E0 + k);
+                if (trk[t].p[P_E0 + k] < d->min || trk[t].p[P_E0 + k] > d->max) { hold = 0; printf("  %s, parameter %u: %d\n", PUNTO_SOUND[t][pu.sound[t] - 1u].name, k, trk[t].p[P_E0 + k]); }
+            }
+        }
+        hold &= punto_save() == 0;
+    }
+    bad += scheck(".. every sound's, at both ends, can be saved", hold);
+    pick(0, 2); pick(1, 0); punto_save();
+    { uint32_t i = PV_OWN_AT; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    off_and_on(); memset((void *)psnd.own, 9, sizeof psnd.own); hold = punto_load();
+    bad += scheck(".. a save from before them: as the sounds are", hold && punto_own(0, 0) == 2 && punto_own(0, 1) == 20 && punto_own(1, 0) == 50 && !punto_own(1, 1) && punto_own(1, 3) == 50);
+    reset(); off_and_on();
     /* somebody's Melodee project first: it stays as it is */
     trk[0].p[P_LEVEL] = 33; int other = project_save_as(0, "MIO") == 0;
     music();
@@ -116,7 +145,7 @@ int main(void)
     whole = !punto_save(); off_and_on(); punto.klekiness = 3; psong.b[0].klek = psong.b[1].klek = psong.b[2].klek = 9; whole &= punto_load() && psong.b[0].klek == 0 && psong.b[1].klek == 100 && psong.b[2].klek == 41 && psong.n == 3 && psong.cur == 2 && psong.on && psong.b[0].punti == 3 && psong.b[1].punti == 7 && psong.b[2].punti == 99 && !psong.b[0].off && psong.b[1].off && !psong.b[2].off;
     whole &= punto.loop[0].state == PT_EMPTY && punto.loop[1].state == PT_PLAY && punto_scale(1) == 7 && punto.lcm == 72 && punto.storto == 2 && punto.lead == 1 && punto_song_lcm(0) == 280 && punto_song_lcm(1) == 280;
     bad += scheck("a song of three blocks: back on the one it was left on", whole);
-    { uint32_t i = PV_N - 1u; punto_save_put(&i, 0); punto_save_blocks(1, 3, 1); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_OWN_AT - 1u; punto_save_put(&i, 0); punto_save_blocks(1, 3, 1); project_save_as(punto_save_slot(), PV_NAME); }
     uint32_t heard = punto.klekiness; off_and_on(); punto.klekiness = 7; whole = punto_load() && psong.n == 3 && punto.klekiness == heard && psong.b[0].klek == heard && psong.b[1].klek == heard && psong.b[2].klek == heard && psong.b[2].punti == 99;
     bad += scheck("a song saved by v0.5: every block has the Klekiness there was", whole);
     punto.klekiness = psong.b[0].klek = psong.b[1].klek = psong.b[2].klek = 73;
@@ -125,10 +154,10 @@ int main(void)
     uint32_t each = 0; for (uint32_t i = 0; i < RECORD_MAX; i++) if (recording[i].vel) each += recorded_owner(&recording[i]) % NPAT < 2u ? 1u : 100u;
     whole &= each == 6; seq_start(); run_until(4); whole &= song.playing != 0; seq_stop(); hush();
     bad += scheck(".. each with its notes, scales, lengths and Storto", whole);
-    { uint32_t i = PV_N - 7u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_OWN_AT - 7u; punto_save_put(&i, 0); punto_song_open(1); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && psong.n == 1 && psong.cur == 0 && !trk[0].pattern && punto.loop[0].state == PT_PLAY && !punto.quant; punto.quant = PQ_8T; whole &= same(139);
     bad += scheck("saved again by a version without the song: the block it had, and only that", whole);
-    { uint32_t i = PV_N - 11u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
+    { uint32_t i = PV_OWN_AT - 11u; punto_save_put(&i, 0); project_save_as(punto_save_slot(), PV_NAME); }
     off_and_on(); whole = punto_load() && !punto_scale(0) && !punto_scale(2) && trk[1].p[P_QUANT] == Q_OFF && punto.loop[0].state == PT_PLAY;
     whole &= punto.quant == PQ_OFF;
     bad += scheck("a save from before the scales: its loops in semitones, as they were", whole);

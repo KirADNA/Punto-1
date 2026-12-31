@@ -30,7 +30,7 @@
  *           held 0.6 s: what is left in the battery, and the page stays the one it was
  *   A MIDI controller: its keys play the selected track, its pads (channel 10) Klek; its eight knobs are MASTER, SELECT,
  *           PRESETS, ALGORITHM and KNOB 1..4 (midi_knobs.c)
- *   EDIT    the selected track: the four knobs of its sound's own, if it has any (eng_h1.c); again: filter, resonance,
+ *   EDIT    the selected track: the four knobs of its sound's own (punto_own.h; not Klek's kits); again: filter, resonance,
  *           attack, release; again: fuzz, delay, reverb, chorus
  *   FX      held: the keys are effects on the whole mix (punch.c), each while it is down; tapped: they stay so until
  *           the next tap or another page. The knobs: the delay's time and repeats, the reverb's size (ROOM) and tone
@@ -50,7 +50,7 @@ static struct { uint16_t bg, ink, acc, mid, low, off; } pc;
 #define PU_OFF pc.off                             /* an icon that is off */
 #define PU_RED 0xF800u
 #ifndef PUNTO_VERSION
-#define PUNTO_VERSION "v0.5.2"
+#define PUNTO_VERSION "v0.6"
 #endif
 #define PU_HOLD_MS 1500u
 #define PU_ALL_MS 5000u
@@ -112,7 +112,7 @@ static void punto_ui_byte(uint32_t role, int32_t s, volatile uint8_t *v, int32_t
     pu.kk = (uint8_t)(2u + role - EN_K1);
     pu.kk_ms = fm1_ms;
 }
-static int punto_ui_character(void) { return trk[song.sel].eng_req == ENGI_H1; }
+static int punto_ui_character(void) { return punto_own_of(song.sel) != PO_NONE; }      /* (SOUND: all but Klek's kits) */
 static uint32_t punto_ui_page(void)
 {
     return pu.fx_down || pu.fx_lock ? PU_FX : pu.page == PU_CHAR && !punto_ui_character() ? PU_EDIT : pu.page;
@@ -325,10 +325,10 @@ static PU_APART void punto_ui_input(void)
         for (k = 0; k < 4u; k++) punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)], 100);
     } else if (page == PU_CHAR) {
         for (k = 0; k < 4u; k++) {
-            uint8_t v = (uint8_t)trk[song.sel].p[P_E1 + k];
-            if (!s[EN_K1 + k]) continue;
-            punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &v, 100);
-            trk[song.sel].p[P_E1 + k] = v;
+            uint8_t v = (uint8_t)punto_own(song.sel, k), was = v;
+            if (!s[EN_K1 + k] || !punto_own_works(song.sel, k)) continue;
+            punto_ui_byte(EN_K1 + k, s[EN_K1 + k], &v, (int32_t)punto_own_max(song.sel, k));
+            if (v != was) punto_own_set(song.sel, k, v);
         }
     } else if (page == PU_HOME || page == PU_PLAY) {
         for (k = 0; k < (page == PU_HOME ? NPART : KLEK); k++) punto_ui_knob(EN_K1 + k, s[EN_K1 + k], &trk[k].p[P_LEVEL], &TP[P_LEVEL]);
@@ -643,7 +643,16 @@ static void punto_ui_track(uint32_t k)
 static int32_t punto_ui_value(uint32_t page, uint32_t k, char *b)
 {
     static const char *const TIME[PD_DIVS] = {"1/16", "1/8T", "1/8", "1/4T", "1/8.", "1/4"};
-    int32_t v = page == PU_CHAR ? trk[song.sel].p[P_E1 + k] : page == PU_FX ? psnd.m[k] : psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)];
+    int32_t v = page == PU_CHAR ? (int32_t)punto_own(song.sel, k) : page == PU_FX ? psnd.m[k] : psnd.v[song.sel][k + (page == PU_EDIT ? 0u : 4u)];
+    if (page == PU_CHAR) {
+        static const char *const WAVE[PO_WAVES] = {"TRI", "SAW", "PULSE", "NOISE"};
+        uint32_t o = punto_own_of(song.sel);
+        int32_t zero = o == PO_P5 && k == 3u ? 24 : o == PO_FM && k == 2u ? PO_RATIO0 : 0;      /* (steps up and down) */
+        if (o == PO_SID && !k) str_cpy(b, WAVE[(uint32_t)v % PO_WAVES], 8);
+        else if (zero && v > zero) { b[0] = '+'; fmt_int(b + 1, v - zero); }
+        else fmt_int(b, v - zero);
+        return v * 100 / (int32_t)punto_own_max(song.sel, k);
+    }
     if (page == PU_FX && k == PM_TIME) {
         str_cpy(b, TIME[v], 8);
         return v * 100 / ((int32_t)PD_DIVS - 1);
@@ -733,7 +742,7 @@ static const char *const PU_FULL[3][4] = {{"CUTOFF", "RESO", "ATTACK", "RELEASE"
     {"DELAY", "REPEATS", "ROOM", "TONE"}};
 static const char *punto_ui_knob_name(uint32_t page)     /* the one just turned */
 {
-    return pu.kk == 1u ? "KLEKINESS" : page == PU_CHAR ? h1_desc(&trk[song.sel], pu.kk - 1u)->label : PU_FULL[page - PU_EDIT][pu.kk - 2u];
+    return pu.kk == 1u ? "KLEKINESS" : page == PU_CHAR ? punto_own_label(song.sel, pu.kk - 2u) : PU_FULL[page - PU_EDIT][pu.kk - 2u];
 }
 /* the line over the knobs: the page's name, and, where a button has more than one, a dot each with this one's lit. HOME's
  * second is a secret: no dots, no name of its own. (The credits, GLO's third, have all of the screen) */
@@ -948,7 +957,7 @@ static void punto_ui_frame(void)
     else {
         int32_t at[4];
         const char *name[4];
-        for (k = 0; k < 4u; k++) name[k] = page == PU_CHAR ? h1_desc(&trk[sel], k + 1u)->label : PU_LABEL[page][k];
+        for (k = 0; k < 4u; k++) name[k] = page == PU_CHAR ? punto_own_brief(sel, k) : PU_LABEL[page][k];
         if (page == PU_SONG && pu.frame >= psong.n) { name[2] = "FROM"; name[3] = ""; }
         punto_ui_apart(name, at);
         if (page == PU_SONG) { at[0] = 32; at[1] = 92; at[2] = 151; at[3] = 209; }
@@ -956,15 +965,15 @@ static void punto_ui_frame(void)
         if (page == PU_SEQ && !punto_ui_bars_free()) { at[0] = 28; at[1] = 84; at[2] = 140; at[3] = 193; }     /* (room for the padlock) */
         for (k = 0; k < 4u; k++) {
             if (page == PU_PLAY && k == KLEK) break;
-            int lock = page == PU_SEQ && k == 3u && !punto_ui_bars_free(), off = lock || (page == PU_NOTES && (!pn.on || (k && !pn.pick && k != 3u))) || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (!(k & 1u) && st != PT_EMPTY)));
+            int lock = page == PU_SEQ && k == 3u && !punto_ui_bars_free(), dead = page == PU_CHAR && !punto_own_works(sel, k), off = lock || dead || (page == PU_NOTES && (!pn.on || (k && !pn.pick && k != 3u))) || (page == PU_SEQ && ((k == 1u && st != PT_EMPTY && st != PT_PLAY) || (!(k & 1u) && st != PT_EMPTY)));
             if (lock) {                          /* not to be missed: in negative, with a padlock */
                 cv_rrect(169, 3, 70, 36, 6, PU_INK, PU_BG);
                 cv_rrect(221, 13, 9, 12, 4, PU_BG, PU_INK);
                 cv_rect(223, 16, 5, 9, PU_INK);
                 cv_rect(218, 21, 15, 11, PU_BG);
             }
-            cv_text_c(at[k], 4, TY_LB, name[k], lock ? PU_BG : PU_MID, lock ? PU_INK : PU_BG);
-            cv_text_c(at[k], 21, TY_LB, v[k], lock ? PU_BG : off ? PU_MID : PU_INK, lock ? PU_INK : PU_BG);
+            cv_text_c(at[k], 4, TY_LB, name[k], lock ? PU_BG : dead ? PU_OFF : PU_MID, lock ? PU_INK : PU_BG);
+            cv_text_c(at[k], 21, TY_LB, v[k], lock ? PU_BG : dead ? PU_OFF : off ? PU_MID : PU_INK, lock ? PU_INK : PU_BG);
         }
     }
     cv_blit(0, 200);

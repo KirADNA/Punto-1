@@ -39,11 +39,13 @@ static void punto_tone(uint32_t p)
     if (trk[p].eng_req != ENGI_CZ || trk[p].preset != PUNTO_CZ_GUITAR) return;
     for (uint32_t i = 0; i < NELEM(PUNTO_GUITAR); i++) cz_patch_of(p)->raw[PUNTO_GUITAR[i][0]] = PUNTO_GUITAR[i][1];
 }
+#include "punto_own.h"
 /* once a track has the sound's preset: what the list adds to it. was: the sound it had (0: none) */
 static void punto_dress(uint32_t p, const punto_sound_t *s, const punto_sound_t *was)
 {
     track_t *t = &trk[p];
     punto_tone(p);
+    punto_own_reset(p);
     /* a sound that stacks its voices (UNISON) plays with one: five a note would take them from the other loops, and its
      * level would hang on how many are free */
     if (t->p[P_VOICE] == V_UNISON) t->p[P_VOICE] = V_LEGATO;

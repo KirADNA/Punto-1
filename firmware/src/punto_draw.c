@@ -453,15 +453,119 @@ static void punto_view_fx(const uint8_t *v)
         }
     }
 }
+/* The other engines' SOUND: a scene each, in which every knob changes something else, as it changes the sound. k: the
+ * knobs, 0..1; hot: the one being turned (4: none) */
+/* CZ-1: a wave of dots. BRIGHT bends it, MOTION bends and unbends it, DETUNE a second one parts from it, LENGTH how far it gets */
+static void punto_view_cz(const float *k)
+{
+    float bend = h1_sat(k[0] * (1.0f - k[1] * 0.6f) + k[1] * 0.6f * (0.5f + 0.5f * h1_sin(punto_turns(2222))) + 0.25f * k[1] * punto_fade(3.0f));
+    float piv = 0.5f - 0.46f * bend, high = 33.0f * (1.0f + 0.05f * punto_fade(5.0f)), x, p, o, env;
+    uint32_t i, q;
+    for (q = k[2] < 0.02f ? 1u : 0u; q < 2u; q++) for (i = 0; i < 48u; i++) {
+        x = (float)i * (1.0f / 47.0f);
+        env = h1_exp2(-x * (5.2f - 5.0f * k[3]));
+        o = q ? 0 : k[2] * (0.32f + 0.1f * h1_sin(punto_turns(3400)));
+        p = x * 2.5f + o; p -= h1_floor(p);
+        p = p < piv ? p / piv * 0.5f : 0.5f + (p - piv) / (1.0f - piv) * 0.5f;
+        punto_dot(6.0f + x * 228.0f, 43.0f + h1_sin(p + 0.25f) * env * high, (q ? 3.6f : 2.0f) * (0.45f + 0.55f * env), !q ? PU_MID : p < 0.5f ? PU_ACC : PU_INK);
+    }
+}
+/* SID: three shapes of pixels. WAVE what they are: hills, teeth, towers, sand; WIDTH the towers', RESO rings that leave
+ * their tips (it whistles), DRIVE pushes them against the ceiling, where they are squashed and glow */
+static void punto_view_px(int32_t x, int32_t y, uint16_t c) { cv_rect(x * 5, y * 5, 4, 4, c); }
+static void punto_view_sid(const float *k, uint32_t wave, uint32_t hot)
+{
+    static const uint8_t AT[3] = {8, 24, 40};
+    float push = 1.0f + 0.12f * punto_fade(5.0f), tall = (8.0f + 9.0f * k[3]) * push, u, r, a, h;
+    int32_t half = wave == 2u ? 1 + (int32_t)(6.0f * k[1] + 0.5f) : 2, squash = k[3] > 0.02f ? 3 + (int32_t)(4.0f * k[3]) : 0, tip = tall > 15.0f ? 2 : 17 - (int32_t)tall, q, i, j, x, y, m;
+    if (wave == 3u) tip = 8 - (int32_t)(6.0f * k[3]);
+    for (x = 0; x < 48; x += 2) punto_view_px(x, 0, k[3] > 0.35f || hot == 3u ? PU_ACC : PU_OFF);
+    for (q = 0; q < 3; q++) {                    /* the rings, behind */
+        m = k[2] < 0.03f || (wave == 3u && q != 1) ? 0 : 1 + (int32_t)(2.0f * k[2] + 0.5f);
+        for (j = 0; j < m; j++) {
+            u = punto_turns(1500) + (float)j / (float)m + 0.13f * (float)q; u -= h1_floor(u);
+            r = (wave == 2u ? (float)half + 0.5f : 2.0f) + u * (2.0f + 6.0f * k[2]);
+            a = (1.0f - u) * (0.35f + 0.65f * k[2]);
+            if (a < 0.1f) continue;
+            for (i = 0; i <= 40; i++) {
+                h = (float)i * (1.0f / 80.0f);   /* half a turn, over the tip */
+                x = (int32_t)((float)AT[q] - (wave == 1u ? 6.0f : 0) - r * h1_sin(h + 0.25f) * (wave == 3u ? 2.6f : 1.0f) + 0.5f);
+                y = (int32_t)((float)tip - 0.5f - (r - (float)half + 0.5f) * h1_sin(h));
+                if (x >= 0 && x < 48 && y > 0 && y < 17) punto_view_px(x, y, hot == 2u ? PU_ACC : a > 0.4f ? PU_MID : PU_OFF);
+            }
+        }
+    }
+    if (wave == 3u) {
+        uint32_t now = fm1_ms / 110u;
+        for (x = 0; x < 48; x++) {
+            m = (int32_t)((3.0f + 9.0f * punto_dice((uint32_t)x + now * 131u)) * (1.0f + 1.1f * k[3]) * push);
+            for (j = 0; j < m && j < 15; j++) if (punto_dice((uint32_t)(x * 31 + j) + now * 977u) < 0.55f)
+                punto_view_px(x, 16 - j, hot == 0u || 16 - j < squash ? PU_ACC : PU_INK);
+        }
+        return;
+    }
+    for (q = 0; q < 3; q++) for (i = -7; i <= 7; i++) {
+        h = wave == 0 ? tall * 0.92f * h1_sin(0.25f + (float)i * (1.0f / 30.4f)) : wave == 1u ? i < -6 ? 0 : tall * (1.0f - (float)(i + 6) * (1.0f / 13.0f)) : i > -half && i < half ? tall * 0.92f : 0;
+        for (j = 0; (float)j < h && j < 15; j++) {
+            y = 16 - j;
+            m = (float)(j + 1) >= h || j == 14 || (wave == 2u && (i == half - 1 || i == 1 - half));       /* (its edge) */
+            punto_view_px(AT[q] + i, y, (h > 15.0f && y < squash) || (hot == 0u && m) || (hot == 1u && wave == 2u && (i == half - 1 || i == 1 - half)) || (hot == 3u && (float)j > h - 3.0f) ? PU_ACC : PU_INK);
+        }
+    }
+    if (k[3] > 0.55f)                            /* squashed: it spreads under the ceiling */
+        for (q = 0; q < 3; q++) for (y = 2; y < 4; y++) for (i = 1; i <= (int32_t)((k[3] - 0.55f) * 5.0f + 0.5f) - (y - 2); i++) {
+            m = wave == 2u ? half - 1 : 2;
+            if (wave != 1u) punto_view_px(AT[q] - m - i, y, PU_ACC);
+            punto_view_px(AT[q] + (wave == 1u ? -4 : m) + i, y, PU_ACC);
+        }
+}
+/* PROPHET: two rows, an oscillator each. WIDTH A, B how wide their blocks are, MIX one grows and the other goes, TUNE B
+ * more of them (higher) or fewer */
+static void punto_view_p5(const float *k)
+{
+    uint32_t q, i;
+    int32_t j;
+    int both = punto_own_works(song.sel, 2);
+    float rate = h1_exp2((k[3] * 48.0f - 24.0f) * (1.0f / 24.0f)), n, w, lev, t, x, p;
+    for (q = 0; q < 2u; q++) {
+        n = q ? 4.0f * rate : 4.0f; w = 0.06f + 0.88f * k[q];
+        lev = !both ? q ? 0.4f : 1.0f : h1_sat(q ? k[2] * 2.0f : 2.0f - k[2] * 2.0f);     /* (B not heard, only what it does to A: small and gray) */
+        t = punto_turns(5200);
+        for (i = 0; i < 40u; i++) {
+            x = (float)i * (1.0f / 39.0f);
+            p = x * n - t + 1.0f; p -= h1_floor(p);
+            for (j = -1; j < 2; j++)
+                punto_dot(6.0f + x * 228.0f, (q ? 64.0f : 21.0f) + 13.0f * (float)j, p < w ? 1.2f + 3.6f * lev * (1.0f + 0.2f * punto_fade(5.0f)) : 1.1f, p < w && lev > 0.03f ? !q ? PU_INK : both ? PU_ACC : PU_MID : PU_OFF);
+        }
+    }
+}
+/* FM: a point goes round another, that bends its way. FEEDBACK the middle one grows and the way gets rough, DEPTH how far
+ * it is bent, RATIO how many times, DETUNE a second way beside it */
+static void punto_view_fm(const float *k)
+{
+    float n = h1_floor(2.0f + 7.0f * k[2] + 0.5f), dep = k[1] * (0.6f + 0.4f * punto_fade(1.5f)), turn = punto_turns(40000), a, o, e, r;
+    uint32_t q, i;
+    for (q = k[3] < 0.02f ? 1u : 0u; q < 2u; q++) for (i = 0; i < 64u; i++) {
+        a = (float)i * (1.0f / 64.0f);
+        o = q ? 0 : k[3] * (0.09f + 0.02f * h1_sin(punto_turns(1900)));
+        e = h1_sin(n * (a + o) + turn);
+        e = h1_sin(n * (a + o) + turn + k[0] * 0.3f * e);
+        r = 1.0f + dep * 0.55f * e;
+        punto_dot(120.0f + 72.0f * r * h1_sin(a + o), 43.5f + 24.0f * r * h1_sin(a + o + 0.25f), q ? 2.2f + 0.8f * dep * (e + 1.0f) : 1.5f, !q ? PU_MID : e > 0.55f ? PU_ACC : PU_INK);
+    }
+    a = punto_turns(2400);
+    punto_dot(120.0f + 110.0f * h1_sin(a), 43.5f + 37.0f * h1_sin(a + 0.25f), 4.0f + 2.0f * punto_fade(5.0f), PU_ACC);
+    punto_dot(120.0f, 43.5f, 3.0f + 7.0f * k[0] * (1.0f + 0.2f * punto_fade(5.0f)), PU_INK);
+}
 static PU_APART void punto_view(uint32_t page)
 {
     float k[4];
-    uint32_t i, top, ms = fm1_ms - pview.ms;
+    uint32_t i, top, ms = fm1_ms - pview.ms, own = punto_own_of(song.sel);
     punto_view_note();
     if (pview.shown == page + 1u && ms < PU_VIEW_MS) return;
     pview.ms = fm1_ms;
     pview.shown = (uint8_t)(page + 1u);
-    for (i = 0; i < 4u; i++) k[i] = (float)trk[song.sel].p[P_E1 + i] * 0.01f;
+    for (i = 0; i < 4u; i++) k[i] = (float)punto_own(song.sel, i) / (float)punto_own_max(song.sel, i);
     if (ms > 100u) ms = 100;
     if (page == PU_CHAR) pview.lava += (float)ms * 0.001f * (0.4f + 3.4f * k[1]);
     if (pview.lava > 10000.0f) pview.lava = 0;
@@ -469,7 +573,12 @@ static PU_APART void punto_view(uint32_t page)
         cv_begin_band(240, PU_VIEW_H, PU_BG, top);
         if (page == PU_EDIT) punto_view_filter(psnd.v[song.sel]);
         else if (page == PU_EDIT2) punto_view_fx(psnd.v[song.sel]);
-        else switch (h1_synth((uint32_t)trk[song.sel].p[P_E0])) {
+        else if (own != PO_H1) {
+            if (own == PO_CZ) punto_view_cz(k);
+            else if (own == PO_SID) punto_view_sid(k, punto_own(song.sel, 0), pu.kk >= 2u && pu.kk < 6u ? pu.kk - 2u : 4u);
+            else if (own == PO_P5) punto_view_p5(k);
+            else punto_view_fm(k);
+        } else switch (h1_synth((uint32_t)trk[song.sel].p[P_E0])) {
         case H1_LAVA: punto_view_lava(k); break;
         case H1_INK: punto_view_ink(k); break;
         case H1_URCHIN: punto_view_urchin(k); break;
