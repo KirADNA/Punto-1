@@ -1,5 +1,9 @@
 # Melodee licensing
 
+**PUNTO-1** is a modified version of Melodee 1.6.1, changed since December 2026, under the same licence (`GPL-3.0-only`).
+PUNTO-1's modifications: Copyright (C) 2026 Kir. They are listed, commit by commit, in this repository's history. Everything
+below is Melodee's own licensing, which PUNTO-1 keeps.
+
 Melodee is a modified version of Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments
 (<https://github.com/hugelton/Felucca>), and keeps Felucca's licensing.
 
