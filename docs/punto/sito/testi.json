@@ -1,0 +1,50 @@
+{
+ "en": {
+  "title": "PUNTO-1, a firmware for the M-VAVE FM-1", "tagline": "Three loops of different lengths, and a drummer who follows them.",
+  "sub": "A free firmware for the M-VAVE FM-1, based on Melodee.", "other": "it/", "other_name": "Italiano", "other_lang": "it",
+  "on": "Switch it on", "off": "Switch it off", "download": "Download", "github": "GitHub", "nav_play": "Play", "nav_manual": "Manual", "nav_install": "Install",
+  "try": "<strong>It is the real firmware.</strong> Press REC, wait for the count of four and play. Press REC again: the loop repeats, and Klek joins in.",
+  "keys": "Keys: <kbd>Z</kbd>–<kbd>/</kbd> and <kbd>Q</kbd>–<kbd>O</kbd> play, <kbd>Enter</kbd> is REC, <kbd>Space</kbd> is PLAY, <kbd>G</kbd> is FX, <kbd>A</kbd> held is ARP. Drag the knobs up and down. On a phone, turn it sideways. What you save here is lost when you close the page.",
+  "midi": "MIDI input", "none": "none",
+  "punto_title": "Il Punto", "punto_1": "One loop is seven beats long, one five, one three. They start together and drift apart at once.",
+  "punto_2": "Every so often they all start again in the same instant. That is <strong>Il Punto</strong>, Italian for “the point”: the dots fill up until it comes.",
+  "video_title": "See it and hear it", "video_text": "Everything you hear is played by the firmware itself.",
+  "manual_title": "The manual", "manual_text": "All of it, here. There is also a PDF, in <a href=\"https://github.com/KirADNA/Punto-1/releases/latest/download/PUNTO-1-manual-EN.pdf\">English</a> and in <a href=\"https://github.com/KirADNA/Punto-1/releases/latest/download/PUNTO-1-manuale-IT.pdf\">Italian</a>.",
+  "install_title": "Install it", "get": "Get the firmware", "faq_title": "Questions", "changelog_title": "What is new", "older": "Earlier versions", "about_title": "What it is", "credits_title": "Credits",
+  "foot": "The browser version is the same firmware, compiled for the web. Its complete source is on <a href=\"https://github.com/KirADNA/Punto-1\">GitHub</a>, under the <a href=\"@/LICENSE.txt\">GPL-3.0</a>.",
+  "say": {"on": "Switch it on", "off": "Switch it off", "wait": "One moment…", "fail": "It does not start: ", "stop": "Stopped: "},
+  "special": {"about": "what-it-is", "install": "installing-and-recovering", "changelog": "changelog", "credits": "credits"},
+  "faq": [
+   ["Can I go back to the original firmware?", "Yes. Install the official firmware, or any other, the same way you installed PUNTO-1. Keep the backup you made: it has your music and your sounds."],
+   ["What if the installation is interrupted?", "Switch off, hold OCT− alone and switch on again: the synth goes into update mode, and you can install again."],
+   ["Is my music kept when I switch off?", "Only if you save it. With the music stopped, hold SAVE for one second: blocks, sounds and settings are all saved."],
+   ["Does it sound the same in the browser?", "The sounds are computed by the same code. What you hear also depends on your speakers, and the FM-1 has its own output."],
+   ["Can I play it from a MIDI keyboard?", "Yes: keys, pads and eight knobs. It is all in the chapter on MIDI keyboards. Here in the browser too, with Chrome or Edge."],
+   ["Is it free?", "Yes, and open source: GPL-3.0, like Melodee, which it is built on. You may use it, study it, change it and share it under the same licence."]
+  ]
+ },
+ "it": {
+  "title": "PUNTO-1, un firmware per l'M-VAVE FM-1", "tagline": "Tre giri di lunghezza diversa, e un batterista che li segue.",
+  "sub": "Un firmware gratuito per l'M-VAVE FM-1, basato su Melodee.", "other": "../", "other_name": "English", "other_lang": "en",
+  "on": "Accendilo", "off": "Spegnilo", "download": "Scarica", "github": "GitHub", "nav_play": "Suona", "nav_manual": "Manuale", "nav_install": "Installa",
+  "try": "<strong>È il firmware vero.</strong> Premi REC, aspetta la conta di quattro e suona. Premi di nuovo REC: il giro si ripete, ed entra Klek.",
+  "keys": "Tastiera: <kbd>Z</kbd>–<kbd>/</kbd> e <kbd>Q</kbd>–<kbd>O</kbd> suonano, <kbd>Invio</kbd> è REC, <kbd>Spazio</kbd> è PLAY, <kbd>G</kbd> è FX, <kbd>A</kbd> tenuto è ARP. Le manopole si trascinano in su e in giù. Sul telefono, giralo in orizzontale. Quello che salvi qui si perde quando chiudi la pagina.",
+  "midi": "Ingresso MIDI", "none": "nessuno",
+  "punto_title": "Il Punto", "punto_1": "Un giro è lungo sette tempi, uno cinque, uno tre. Partono insieme e si separano subito.",
+  "punto_2": "Ogni tanto ripartono tutti nello stesso istante. Quello è <strong>Il Punto</strong>: i pallini si riempiono fino a quando arriva.",
+  "video_title": "Guardalo e ascoltalo", "video_text": "Tutto quello che senti è suonato dal firmware stesso.",
+  "manual_title": "Il manuale", "manual_text": "È tutto qui. C'è anche in PDF, in <a href=\"https://github.com/KirADNA/Punto-1/releases/latest/download/PUNTO-1-manuale-IT.pdf\">italiano</a> e in <a href=\"https://github.com/KirADNA/Punto-1/releases/latest/download/PUNTO-1-manual-EN.pdf\">inglese</a>.",
+  "install_title": "Installalo", "get": "Scarica il firmware", "faq_title": "Domande", "changelog_title": "Novità", "older": "Versioni precedenti", "about_title": "Che cos'è", "credits_title": "Crediti",
+  "foot": "La versione nel browser è lo stesso firmware, compilato per il web. Il codice sorgente completo è su <a href=\"https://github.com/KirADNA/Punto-1\">GitHub</a>, con licenza <a href=\"@/LICENSE.txt\">GPL-3.0</a>.",
+  "say": {"on": "Accendilo", "off": "Spegnilo", "wait": "Un momento…", "fail": "Non parte: ", "stop": "Fermato: "},
+  "special": {"about": "che-cos", "install": "installare-e-recuperare", "changelog": "changelog", "credits": "crediti"},
+  "faq": [
+   ["Posso tornare al firmware originale?", "Sì. Installa il firmware ufficiale, o un altro, come hai installato PUNTO-1. Conserva il backup che hai fatto: contiene la tua musica e i tuoi suoni."],
+   ["Che succede se l'installazione si interrompe?", "Spegni, tieni premuto OCT− da solo e riaccendi: il synth entra in modalità aggiornamento e puoi installare di nuovo."],
+   ["La musica resta quando spengo?", "Solo se la salvi. A musica ferma tieni premuto SAVE per un secondo: salva blocchi, suoni e impostazioni."],
+   ["Nel browser suona uguale?", "I suoni sono calcolati dallo stesso codice. Quello che senti dipende anche dalle tue casse, e l'FM-1 ha la sua uscita audio."],
+   ["Posso suonarlo da una tastiera MIDI?", "Sì: tasti, pad e otto manopole. È tutto nel capitolo sulla tastiera MIDI. Anche qui nel browser, con Chrome o Edge."],
+   ["È gratuito?", "Sì, e il codice è aperto: GPL-3.0, come Melodee, su cui è costruito. Puoi usarlo, studiarlo, modificarlo e condividerlo con la stessa licenza."]
+  ]
+ }
+}

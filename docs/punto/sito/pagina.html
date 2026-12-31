@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{tagline}} {{sub}}">
+<meta property="og:title" content="PUNTO-1"><meta property="og:description" content="{{tagline}} {{sub}}"><meta property="og:image" content="{{site}}card.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23f4b71e'/%3E%3C/svg%3E">
+<link rel="alternate" hreflang="{{other_lang}}" href="{{other}}">
+<link rel="preload" href="@/rubik.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="@/pagina.css">
+</head>
+<body data-root="@/">
+<nav class="top"><a class="name" href="#top">PUNTO<i></i>1</a><a href="#play">{{nav_play}}</a><a href="#manual">{{nav_manual}}</a><a href="#install">{{nav_install}}</a><a class="lang" href="{{other}}" hreflang="{{other_lang}}" lang="{{other_lang}}">{{other_name}}</a></nav>
+<header id="top">
+  <h1><span>PUNTO<i></i>1</span></h1>
+  <p class="tagline">{{tagline}}</p>
+  <p class="sub">{{sub}}</p>
+</header>
+<main>
+<section id="play">
+  <p class="do"><button class="main" id="power">{{on}}</button><a class="button" href="{{repo}}/releases/latest">{{download}}</a><a class="button" href="{{repo}}">{{github}}</a></p>
+  <p class="status" id="status" role="status"></p>
+  <div class="synth off" id="synth" tabindex="0" role="group" aria-label="FM-1" data-place="{{place}}" data-say="{{say}}"><img class="body" src="@/synth.webp" alt="" width="1460" height="910"></div>
+  <div class="how"><p>{{try}}</p><p class="small">{{keys}}</p><p class="small"><label>{{midi}} <select id="midiin"><option value="">{{none}}</option></select></label></p></div>
+</section>
+<section id="punto" class="wide">
+  <canvas id="drift" width="1080" height="420" role="img" aria-label="{{punto_1}}"></canvas>
+  <div><h2>{{punto_title}}</h2><p>{{punto_1}}</p><p>{{punto_2}}</p></div>
+</section>
+<section id="video"><h2>{{video_title}}</h2><p>{{video_text}}</p><video controls preload="none" playsinline poster="@/video.jpg" width="1920" height="1080" src="@/punto-1.mp4"></video></section>
+<section id="about"><h2>{{about_title}}</h2>{{about}}</section>
+<section id="manual"><h2>{{manual_title}}</h2><p>{{manual_text}}</p>
+  <div class="book"><nav class="index">{{index}}</nav><div class="text">{{manual}}</div></div>
+</section>
+<section id="install"><h2>{{install_title}}</h2>{{install_text}}<p class="do"><a class="button main" href="{{repo}}/releases/latest">{{get}}</a></p></section>
+<section id="questions"><h2>{{faq_title}}</h2>{{faq_text}}</section>
+<section id="new"><h2>{{changelog_title}}</h2>{{changelog_text}}</section>
+<section id="credits"><h2>{{credits_title}}</h2>{{credits_text}}<p>{{foot}}</p></section>
+</main>
+<script src="@/pagina.js"></script>
+</body>
+</html>
