@@ -38,9 +38,9 @@ const MORE = [[2, 24, 1], [12, 18, 1], [16, 4, 1]];                      // wher
 const TWO = 56, THREE = 116, P1 = TWO + 420, P2 = P1 + 420;
 cap("", "");
 s.wait(2900); s.tap("HOME", 60, 60);
-cap("Time comes first", "Choose the tempo, the beats and the bars. The first loop: two bars of 7/8.");
+cap("Time comes first", "Quarter tones, or a classic scale. Then the beats and the bars: the first loop is two bars of 7/8.");
 s.tap("GLO", 80, 150); s.turn("K4", 20, 70); s.wait(250);
-s.tap("SEQ", 80, 300); s.turn("K2", -1, 350); s.turn("K4", 1, 350); s.wait(150);
+s.tap("SEQ", 80, 300); s.turn("K1", -2, 420); s.wait(250); s.turn("K1", 2, 200); s.turn("K2", -1, 350); s.turn("K4", 1, 350); s.wait(150);
 s.down("REC"); T0 = s.now() + 16 * STEP; s.wait(90); s.up("REC");
 cap("REC, and play", "A count of four, then the first loop is recorded. From one key to the next: a quarter tone.");
 play(0, BASS); at(28.6); s.tap("REC", 80, 0);
@@ -48,36 +48,40 @@ cap("Second loop: 5/8", "Another sound, and a different length. Klek, the drumme
 s.turn("SELECT", 1, 150); s.turn("K2", -3, 120); at(38); s.tap("REC", 80, 0); s.turn("PRESETS", 6, 130);
 play(TWO, LEAD); at(TWO + 20.6); s.tap("REC", 80, 0);
 cap("Third loop: 3/4", "Yet another length. The screen counts down to its start.");
-s.turn("SELECT", 1, 200); s.turn("K2", -5, 110); s.turn("K3", -1, 200); at(THREE - 16.5); s.tap("REC", 80, 0);
+s.turn("SELECT", 1, 200); s.turn("PRESETS", 5, 80); s.turn("K2", -5, 90); s.turn("K3", -1, 180); at(THREE - 16.5); s.tap("REC", 80, 0);
 play(THREE, SPEC); at(THREE + 12.6); s.tap("REC", 80, 0); s.tap("HOME");
 cap("7/8 + 5/8 + 3/4", "Three loops drifting apart. The dots count how far they are from meeting again: that is the Punto.");
-at(150); s.turn("K3", -20, 40); s.wait(300); s.turn("K2", 12, 70); at(192);
+at(150); s.turn("K3", 12, 70); s.wait(300); s.turn("K2", 12, 70); at(192);
 cap("Klek", "Nobody programs him: he follows the first loop. PRESETS changes his drums, ALGORITHM how wild he gets.");
 s.turn("SELECT", 1, 250); s.turn("PRESETS", 2, 600); s.turn("ALGORITHM", 20, 100); at(238);
 cap("NOTES", "The recorded notes, one bar at a time. Pick one, retune it, move it, make it shorter: it goes on playing.");
 s.turn("SELECT", -2, 200); s.tap("SEQ", 80, 250); s.tap("SEQ", 80, 600);
 s.turn("K1", 1, 200); for (let i = 0; i < 40; i++) s.turn("K1", -1, 8); s.wait(200); s.turn("K1", 16, 80); s.wait(300);
 s.turn("K3", 14, 80); s.wait(400); s.turn("K4", -1, 350); s.turn("K2", 1, 350); at(308);
-cap("Change the sound", "The loop goes on. A new sound with PRESETS, then its own controls in EDIT.");
-s.turn("SELECT", -1, 300); s.turn("PRESETS", 5, 300); at(332); s.tap("EDIT", 80, 400);
-s.turn("K1", 24, 45); s.wait(200); s.turn("K1", -14, 45); s.turn("K2", 12, 45); at(370);
+cap("PRESETS + KEY", "Another sound, and the loop goes on. Another key, and all of them move.");
+s.turn("SELECT", -1, 300); s.turn("PRESETS", 5, 260); at(334); s.tap("GLO", 80, 300); s.turn("K3", 3, 160); at(355); s.turn("K3", -3, 120); at(370);
 cap("SONG", "Up to eight blocks, each with its own loops. The next one always enters on the Punto.");
 s.tap("SAVE", 80, 600); s.turn("K1", 1, 600); s.turn("K3", 1, 600); s.tap("SAVE", 80, 900); s.tap("SAVE", 80, 0); at(418);
 cap("Taglio", "Hold ARP: only the first loop is left. Let go, and the others come back one by one.");
 s.tap("HOME", 80, 0); at(420); s.down("ARP"); at(452); s.up("ARP");        // (Klek is back at 462, loop 2 at the Punto, loop 3 at 560)
 at(P1 - 6); cap("Il Punto", "All together, for an instant. Block B enters, and they drift apart again.");
-at(P1 + 48); cap("Overdub", "REC once more: new notes join the second loop, while it plays.");
-s.turn("SELECT", 1, 200); at(P1 + 66); s.tap("REC", 80, 0); play(P1 + 80, MORE); at(P1 + 100.6); s.tap("REC", 80, 0); at(P1 + 140);
+at(P1 + 44); cap("Overdub", "REC once more: new notes join the second loop, while it plays.");
+s.turn("SELECT", 1, 200); at(P1 + 62); s.tap("REC", 80, 0); play(P1 + 80, MORE); at(P1 + 100.6); s.tap("REC", 80, 0); at(P1 + 104);
+cap("SOUND", "Every sound has four knobs of its own, and one scene that shows what each of them does.");
+s.turn("PRESETS", -4, 40); s.tap("EDIT", 80, 500);                          // Synth Lead 1: a wave that bends, gets a double, grows shorter
+s.turn("K1", 15, 40); s.wait(350); s.turn("K3", 23, 40); s.wait(250); s.turn("K4", -10, 40); at(P1 + 142);
+s.turn("PRESETS", 1, 500); s.turn("K1", 9, 40); s.wait(250); s.turn("K2", 17, 40); s.wait(250); s.turn("K3", -9, 40); at(P1 + 179);      // Dirty Lead: two rows of blocks
+s.turn("PRESETS", 1, 500); s.turn("K3", 16, 40); s.wait(150); s.turn("K4", 22, 32); s.wait(150); s.turn("K1", 1, 300); s.turn("K2", 9, 40); at(P1 + 216);   // Sync Lead: teeth, then towers
 cap("Storto + Mantra", "Shift the drummer's accents. Let the loops change a little at every turn.");
-s.tap("LFO", 80, 0); at(P1 + 168); s.tap("ENV", 80, 0); at(P1 + 218); s.tap("LFO", 80, 0); at(P1 + 226); s.tap("LFO", 80, 0); at(P1 + 236);
+s.turn("PRESETS", 2, 40); s.tap("HOME", 60, 0); at(P1 + 224); s.tap("LFO", 80, 0); at(P1 + 236); s.tap("ENV", 80, 0); at(P1 + 262); s.tap("LFO", 80, 0); at(P1 + 270); s.tap("LFO", 80, 0); at(P1 + 280);
 cap("FX", "The keyboard becomes effects on everything.");
-s.down("FX"); at(P1 + 244);
-for (const [k, from, n] of [[4, 244, 6], [7, 252, 6], [9, 266, 12], [2, 280, 6], [18, 294, 12]]) { at(P1 + from); s.key(k, 1); at(P1 + from + n); s.key(k, 0); }
-at(P1 + 309); s.up("FX"); at(P1 + 314);
+s.down("FX"); at(P1 + 284);
+for (const [k, from, n] of [[4, 284, 6], [7, 292, 6], [9, 302, 10], [2, 315, 6], [18, 325, 12]]) { at(P1 + from); s.key(k, 1); at(P1 + from + n); s.key(k, 0); }
+at(P1 + 339); s.up("FX"); at(P1 + 344);
 cap("Six themes", "GOLD, VAPOR, LAVA, ABYSS, POCKET, PAPER.");
-s.tap("GLO", 60, 60); s.tap("GLO", 60, 0); at(P1 + 322);
-for (let i = 1; i < 6; i++) { s.turn("K1", 1, 0); theme = i; at(P1 + 322 + i * 10); }
-s.turn("K1", -5, 40); theme = 0; s.wait(60); s.tap("HOME", 60, 0); at(P2 - 40);
+s.tap("GLO", 60, 60); s.tap("GLO", 60, 0); at(P1 + 350);
+for (let i = 1; i < 6; i++) { s.turn("K1", 1, 0); theme = i; at(P1 + 350 + i * 6); }
+s.turn("K1", -5, 40); theme = 0; s.wait(60); s.tap("HOME", 60, 0); at(P2 - 36);
 cap("PUNTO-1", "Three loops, three meters, one drummer. And here they meet again.");
 at(P2 + 2); s.tap("PLAY", 60, 0); at(P2 + 8);
 cap("", "by Kir");

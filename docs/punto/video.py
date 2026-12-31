@@ -191,7 +191,7 @@ if __name__ == "__main__":
         for n in map(int, sys.argv[3:]): frame(n).save(f"{sys.argv[2]}.{n}.png")
         sys.exit()
     ff = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(LOG["fps"]), "-i", "-",
-                           "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", str(DIR / "audio.f32"), "-af", f"volume=5dB,alimiter=limit=0.89:level=disabled,afade=t=out:st={LOG['seconds'] - 1.2:.2f}:d=1.2",
+                           "-f", "f32le", "-ar", "44100", "-ac", "2", "-i", str(DIR / "audio.f32"), "-af", f"volume=11dB,alimiter=limit=0.89:level=disabled,afade=t=out:st={LOG['seconds'] - 1.2:.2f}:d=1.2",
                            "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-vf", "scale=out_color_matrix=bt709", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                            "-c:a", "aac", "-b:a", "256k", "-metadata", "title=PUNTO-1", "-movflags", "+faststart", "-shortest", sys.argv[2]], stdin=subprocess.PIPE)
     with multiprocessing.Pool(6) as pool:
