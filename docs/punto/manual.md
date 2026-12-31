@@ -267,11 +267,6 @@ Connect the keyboard's MIDI output to the FM-1's MIDI input.
 
 KNOB 1–4 follow the open page, like the real ones. The first touch changes nothing: from there the value moves with the knob and reaches both ends together with it. The synth's own MASTER stays the loudest: from here you can only lower it.
 
-### Launchkey Mini MK4
-
-1. In Novation Components import **PUNTO-1-Launchkey-Mini-MK4.syx** as a Custom Mode for the knobs and send it to the keyboard.
-2. On the keyboard choose that Custom Mode for the knobs and **Drum** mode for the pads.
-
 ## Saving {.pagina}
 
 Stop the music and hold **SAVE** for one second: blocks, sounds and settings are saved. At the next power-on you find everything again. There is only one memory: each time it replaces what was there before.
@@ -301,7 +296,6 @@ PUNTO-1 comes without warranty: you install it at your own risk.
 
 - A MIDI keyboard plays the track chosen with SELECT, its pads play Klek.
 - The eight knobs of a MIDI controller move the FM-1's.
-- A ready-made layout for the Novation Launchkey Mini MK4.
 
 ### 0.5.1
 
