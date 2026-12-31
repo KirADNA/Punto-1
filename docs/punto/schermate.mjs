@@ -20,6 +20,8 @@ play(0, [[0, 0, 2], [4, 0, 2], [6, 7, 2], [8, 10, 2], [10, 7, 2], [12, 3, 2], [1
 at(28.6); s.tap("REC", 90, 0); s.tap("SEQ"); s.turn("SELECT", 1); s.wait(250); s.turn("K2", -3, 200); at(41); s.tap("REC", 90, 0);
 play(56, [[0, 24, 3], [3, 21, 1], [4, 20, 2], [6, 17, 2], [8, 14, 2], [10, 17, 3], [13, 20, 1], [14, 21, 4]], [8, "rec"]);
 at(76.6); s.tap("REC", 90, 0); s.tap("HOME"); at(110); shot("mixer"); at(199); shot("punto");
+fs.writeFileSync(`${dir}/log.json`, JSON.stringify({ log: [{ keys: 0, btns: 0, turned: { ...s.turned }, lkeys: s.ex.web_led_keys() >>> 0, lbtns: s.ex.web_led_buttons() >>> 0, theme: 0 }] }));   // (its lights, for mockup.py)
+
 s.turn("SELECT", 2); s.turn("ALGORITHM", 20); shot("klek"); s.turn("SELECT", -3); s.wait(1700);
 s.tap("SEQ"); s.tap("SEQ", 90, 400); s.turn("K1", 1); for (let i = 0; i < 30; i++) s.turn("K1", -1, 20); s.turn("K1", 5, 60); s.turn("K4", 1, 200); s.wait(400); shot("notes");
 s.tap("GLO", 90, 300); s.turn("K1", 1, 200); s.wait(1700); shot("global"); s.turn("K1", -1); s.tap("GLO", 90, 1700); shot("look");
