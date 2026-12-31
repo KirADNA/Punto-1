@@ -113,6 +113,65 @@ static int hung(void)                            /* anything of the loops still 
     for (uint32_t k = 0; k < NLOOP; k++) { for (uint32_t i = 0; i < 128u; i++) n += recording_refs[k][i]; for (uint32_t v = 0; v < NVOICE; v++) n += trk[k].v[v].active && trk[k].v[v].gate; }
     return n;
 }
+/* a controller: its keys, its pads (channel 10), its eight knobs */
+static void m_send(uint32_t st, uint32_t d1, uint32_t d2) { uint32_t at = mi_w % MQ; midi_in_q[at] = st >> 4 | st << 8 | d1 << 16 | d2 << 24; midi_in_source[at] = 2; midi_in_ms[at] = fm1_ms; midi_in_time[at] = MIDI_TIME_NOW(); mi_w++; }
+static void m_cc(uint32_t ch, uint32_t cc, uint32_t v) { m_send(0xB0u | ch, cc, v); p_run(100); p_frame(); }
+static uint32_t sounding(uint32_t k, int32_t *pitch) { uint32_t n = 0; for (uint32_t i = 0; i < NVOICE; i++) if (trk[k].v[i].active && trk[k].v[i].gate) { n++; *pitch = trk[k].v[i].pitch16; } return n; }
+static int test_controller(void)
+{
+    int bad = 0, ok = 1; int32_t pitch = 0;
+    punto.quant = PQ_OFF; punto.swing = 0; punto_key = 0; song.g[G_BPM] = 120; punto.storto = punto.mantra = 0; punto.req = PTQ_CLEAR_ALL; p_run(100); p_run(300); fm1_in.buttons = fm1_in.notes = 0; p_tap(B_HOME); p_run(1600);
+    for (uint32_t k = 0; k < NLOOP; k++) punto_scale_set(k, 0);
+    settings_midi_knobs = MK_OFF; song.g[G_ROUTE] = 0;
+    for (uint32_t sel = 0; sel < NLOOP; sel++) for (uint32_t ch = 0; ch < 16u; ch++) {
+        if (ch == 9u) continue;
+        song.sel = (uint8_t)sel; m_send(0x90u | ch, 60, 100); p_run(20);
+        for (uint32_t k = 0; k < NLOOP; k++) ok &= sounding(k, &pitch) == (k == sel ? 1u : 0u);
+        song.sel = (uint8_t)((sel + 1u) % NLOOP); m_send(0x80u | ch, 60, 0); p_run(20); for (uint32_t k = 0; k < NLOOP; k++) ok &= !sounding(k, &pitch);      /* let go after SELECT has moved */
+        p_run(300); p_run(300);
+    }
+    bad += pcheck("a controller's keys: the selected track's, on any channel; none is left hanging as SELECT moves", ok);
+    song.sel = 0; punto_scale_set(0, 1); ok = punto_scale(0) == 1; punto_scale_set(0, 0); int32_t at[3]; ok = 1;
+    for (uint32_t s = 0; s < 3u; s++) { static const uint8_t SC[] = {0, 1, 10}; punto_scale_set(0, SC[s]); int32_t a = 0, b = 0; m_send(0x90, 60, 100); p_run(20); ok &= sounding(0, &a) == 1; m_send(0x80, 60, 0); p_run(300); m_send(0x90, 61, 100); p_run(20); ok &= sounding(0, &b) == 1; m_send(0x80, 61, 0); p_run(300); at[s] = b - a; }
+    ok &= at[0] == 16 || at[0] == 8; ok &= at[1] == 16 || at[1] == 8; ok &= at[0] != at[1] && at[2] == 32; if (!ok) printf("  steps %d %d %d\n", at[0], at[1], at[2]);
+    bad += pcheck(".. every key is the loop's scale's next note: quarter tones, semitones, MAJOR", ok);
+    punto_scale_set(0, 0);
+    /* the pads: Klek's, whatever is selected, and he gives way until the next bar */
+    song.sel = 0; punto.loop[0].len = 4; punto.loop[0].div = 1; punto.loop[0].bars = 2; punto.klekiness = 50;
+    p_tap(B_REC); while (punto.loop[0].state != PT_REC) p_run(1); p_play(0, 100, 150); while (punto.loop[0].state != PT_PLAY) p_run(1);
+    uint32_t bar = punto_bar(0); while (punto.at % bar != bar / 4u) p_run(1); ok = punto.klek && !(punto.hand & 1u << KLEK); uint32_t kept_ = kept();
+    m_send(0x99, 36, 100); p_run(5); ok &= (punto.hand >> KLEK) & 1u && !sounding(0, &pitch) ; m_send(0x89, 36, 0); while (punto.at % bar >= bar / 4u) { ok &= (punto.hand >> KLEK) & 1u; p_run(1); if (punto.at % bar < bar / 4u) break; }
+    p_run(2); ok &= !((punto.hand >> KLEK) & 1u) && song.sel == 0 && kept() == kept_ && !(punto.hand & 1u);
+    bad += pcheck("its pads: Klek's, with a loop selected; he stops, and is back at the next bar; nothing recorded", ok);
+    p_tap(B_REC); while (punto.loop[0].state != PT_DUB) p_run(1); m_send(0x90, 67, 90); p_run(60); m_send(0x99, 38, 100); p_run(60); m_send(0x80, 67, 0); m_send(0x89, 38, 0); p_run(100); p_tap(B_REC); p_run(50); ok = kept() == kept_ + 1u;
+    bad += pcheck("its keys are recorded into the loop, its pads are not", ok);
+    p_tap(B_PLAY); p_run(300); p_frame(); p_tap(B_HOME); punto.req = PTQ_CLEAR_ALL; p_run(100); p_frame();
+    /* the knobs: CC 21-28, each says where it is */
+    song.sel = 0; punto_ui_sound(0, 2); for (uint32_t k = 0; k < NPART; k++) trk[k].p[P_LEVEL] = 60; punto.klekiness = 50; pu.page = PU_HOME; pu.fx_lock = 0; ok = midi_master_volume == 127; midi_master_apply(); uint32_t full = song.master_q12;
+#define ALL_AS(a, b, c, d) (trk[0].p[P_LEVEL] == (a) && trk[1].p[P_LEVEL] == (b) && trk[2].p[P_LEVEL] == (c) && trk[3].p[P_LEVEL] == (d))
+    for (uint32_t k = 0; k < 8u; k++) m_cc(k, 21 + k, 40);
+    ok &= midi_master_volume == 127 && song.sel == 0 && pu.sound[0] == 3 && punto.klekiness == 50 && ALL_AS(60, 60, 60, 60);
+    bad += pcheck("its eight knobs: nothing jumps as they are first touched, wherever they are", ok);
+    m_cc(0, 21, 20); ok = midi_master_volume == 64 && song.master_q12 < full && SAID("MASTER 50"); shot("m0_master"); m_cc(0, 21, 0); ok &= !midi_master_volume; for (uint32_t v = 1; v < 128u; v++) m_cc(0, 21, v); ok &= midi_master_volume == 127 && song.master_q12 == full;
+    m_cc(1, 22, 127); ok &= song.sel == KLEK; m_cc(1, 22, 64); ok &= song.sel == 1 || song.sel == 2; m_cc(1, 22, 0); ok &= song.sel == 0;
+    for (uint32_t v = 41; v < 128u; v++) m_cc(2, 23, v); ok &= pu.sound[0] == punto_sounds(0); for (uint32_t v = 127; v--;) m_cc(2, 23, v); ok &= pu.sound[0] == 1;
+    m_cc(3, 24, 41); ok &= punto.klekiness == 51; for (uint32_t v = 42; v < 128u; v++) { uint32_t was = punto.klekiness; m_cc(3, 24, v); ok &= punto.klekiness >= was && punto.klekiness <= was + 2u; } ok &= punto.klekiness == 100;
+    for (uint32_t v = 127; v--;) m_cc(3, 24, v); ok &= punto.klekiness == 0;
+    for (uint32_t k = 0; k < 4u; k++) { m_cc(4 + k, 25 + k, 20); ok &= ALL_AS(30, k > 0 ? 30 : 60, k > 1 ? 30 : 60, k > 2 ? 30 : 60); }
+    bad += pcheck(".. MASTER, SELECT, PRESETS, ALGORITHM, KNOB 1-4, one each, to both ends, a step at a time", ok);
+    /* at its end while the value is not: no leap, and it goes on if it says so */
+    for (uint32_t v = 21; v < 128u; v++) m_cc(4, 25, v); ok = trk[0].p[P_LEVEL] == TP[P_LEVEL].max; trk[0].p[P_LEVEL] = 40; m_cc(4, 25, 126); int32_t low = trk[0].p[P_LEVEL]; ok &= low >= 39 && low <= 40; m_cc(4, 25, 127); ok &= trk[0].p[P_LEVEL] > low && trk[0].p[P_LEVEL] <= low + 13;
+    low = trk[0].p[P_LEVEL]; m_cc(4, 25, 127); m_cc(4, 25, 127); ok &= trk[0].p[P_LEVEL] == low + 2;
+    low = trk[0].p[P_LEVEL]; m_cc(9, 25, 3); ok &= trk[0].p[P_LEVEL] == low; p_turn(EN_K1, 1); ok &= trk[0].p[P_LEVEL] == low + 1;     /* another one's, then the panel's own */
+    bad += pcheck(".. past their ends too, and beside the panel's own", ok);
+    for (uint32_t i = 0; i < 200u; i++) m_send(0xB9, 25, i & 127u); for (uint32_t i = 0; i < 12u; i++) p_run(5); p_frame(); ok = trk[0].p[P_LEVEL] >= 0 && trk[0].p[P_LEVEL] <= TP[P_LEVEL].max; m_cc(9, 25, 60); m_cc(9, 25, 0); ok &= !trk[0].p[P_LEVEL];
+    int16_t was[P_COUNT]; memcpy(was, trk[0].p, sizeof was); m_cc(15, 74, 3); m_cc(15, 7, 3); m_cc(14, 85, 127); m_cc(15, 102, 127); ok &= !memcmp(was, trk[0].p, sizeof was);
+    p_tap(B_SEQ); static const uint8_t BARS[] = {1, 2, 4, 8}; punto.loop[0].len = 4; punto.loop[0].bars = 1; m_cc(0, 26, 0); m_cc(0, 28, 0); for (uint32_t v = 1; v < 128u; v++) m_cc(0, 26, v); ok &= punto.loop[0].len == 64;
+    for (uint32_t v = 127; v--;) m_cc(0, 26, v); ok &= pu.page == PU_SEQ && punto.loop[0].len == 1; uint32_t seen = 0; for (uint32_t v = 1; v < 128u; v++) { m_cc(0, 28, v); for (uint32_t b = 0; b < 4u; b++) if (punto.loop[0].bars == BARS[b]) seen |= 1u << b; } ok &= seen == 15u && punto.loop[0].bars == 8;
+    m_cc(0, 25, 0); for (uint32_t v = 1; v < 128u; v++) m_cc(0, 25, v); ok &= punto_scale_place(punto_scale(0)) == PUNTO_SCALES - 1u; punto_scale_set(0, 0); punto.loop[0].len = 4; punto.loop[0].bars = 1; p_tap(B_HOME);
+    bad += pcheck(".. too many at once do no harm; they follow the page; the Launchkey's own buttons touch no sound", ok);
+    return bad;
+}
 static int test_notes(void)
 {
     int bad = 0, ok; track_t *t = &trk[0]; recorded_note_t r;
@@ -713,6 +772,7 @@ int main(int argc, char **argv)
     song.sel = 0; pu.page = PU_HOME; p_frame(); so &= !memcmp(home, &host_screen[240 * 32], sizeof home);
     bad += pcheck("EDIT: the track's number and name in place of its time, on each of its pages; elsewhere the time", so);
     bad += test_notes();
+    bad += test_controller();
     /* the top line: SONG's note, the letter, then SEL ENV LFO ARP; all on, nothing touches */
     p_tap(B_HOME); punto.mantra = 1; punto.storto = 1; psong.on = 1; psong.cur = 0; p_press(B_SCL); fm1_in.buttons |= 1u << panel.btn[B_ARP]; pu.say = 0; pu.kk = 1; pu.kk_ms = fm1_ms; punto.klekiness = 100; p_frame(); shot("z7_icone");
     int gaps = 0, run = 0, clean = 1; for (uint32_t x = 0; x < 240; x++) { int k = 0; for (uint32_t y = 2; y < 25; y++) k |= at_px(x, y) != PU_BG; if (x < 118) { if (k) { gaps += run >= 2; run = 0; } else run++; } if (x == 116 || x == 117) clean &= !k; if (shots) putchar(k ? '#' : '.'); } if (shots) puts("");

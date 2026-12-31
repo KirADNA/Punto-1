@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Firmware manual, version 0.5.1
+Firmware manual, version 0.5.2
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -234,7 +234,30 @@ A piece has up to eight blocks, from A to H. Each block has its own three loops 
 
 A block cannot be deleted: you can empty it (REC held for 5 seconds) or switch it off with KNOB 4. An empty block cannot be launched while the music plays.
 
-## Saving
+## A MIDI keyboard {.pagina}
+
+Connect the keyboard's MIDI output to the FM-1's MIDI input.
+
+- **Keys**: they play the track chosen with **SELECT**, in the loop's scale, and are recorded. Any channel will do, except 10.
+- **Pads**: on channel 10 they always play Klek. He stops while you play and comes back by himself at the next bar. The pads are not recorded.
+- **Knobs**: eight, from CC 21 to CC 28, on any channel.
+
+| CC | Knob of the FM-1 |
+|---|---|
+| 21 | MASTER |
+| 22 | SELECT |
+| 23 | PRESETS |
+| 24 | ALGORITHM |
+| 25, 26, 27, 28 | KNOB 1, 2, 3, 4 |
+
+KNOB 1–4 follow the open page, like the real ones. The first touch changes nothing: from there the value moves with the knob and reaches both ends together with it. The synth's own MASTER stays the loudest: from here you can only lower it.
+
+### Launchkey Mini MK4
+
+1. In Novation Components import **PUNTO-1-Launchkey-Mini-MK4.syx** as a Custom Mode for the knobs and send it to the keyboard.
+2. On the keyboard choose that Custom Mode for the knobs and **Drum** mode for the pads.
+
+## Saving {.pagina}
 
 Stop the music and hold **SAVE** for one second: blocks, sounds and settings are saved. At the next power-on you find everything again. There is only one memory: each time it replaces what was there before.
 
@@ -242,7 +265,7 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 
 1. **Make a backup** of your FM-1 before installing.
 2. Charge the battery and connect the synth with a USB data cable.
-3. Install the file **PUNTO-1-v0.5.1.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
+3. Install the file **PUNTO-1-v0.5.2.fwsc** with your update program, for example FM-SWITCH. The program may call it FM-1_900, like Melodee.
 4. Do not unplug the cable or switch off until it has finished.
 
 > **If something goes wrong:** switch off, hold **OCT−** alone and switch on again. The synth goes into update mode and you can install a firmware again.
@@ -250,6 +273,12 @@ Stop the music and hold **SAVE** for one second: blocks, sounds and settings are
 PUNTO-1 comes without warranty: you install it at your own risk.
 
 ## Changelog
+
+### 0.5.2
+
+- A MIDI keyboard plays the track chosen with SELECT, its pads play Klek.
+- The eight knobs of a MIDI controller move the FM-1's.
+- A ready-made layout for the Novation Launchkey Mini MK4.
 
 ### 0.5.1
 

@@ -64,7 +64,7 @@ EXPORT(web_master) void web_master(uint32_t v)        /* the MASTER knob, 0..102
 {
     if (v > 1023u)
         v = 1023u;
-    song.master_q12 = (v * v) >> 8;
+    midi_master_physical((v * v) >> 8);
 }
 EXPORT(web_midi_in) void web_midi_in(uint32_t st, uint32_t d1, uint32_t d2)
 {

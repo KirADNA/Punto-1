@@ -18,6 +18,19 @@ static volatile uint8_t midi_knob_ble_epoch;
 static uint32_t midi_knob_config(void)
 { return settings_midi_knobs | (uint32_t)settings_midi_knob_mode << 2; }
 
+#if MELODEE_PUNTO
+/* PUNTO-1: a controller's eight knobs are the eight of the panel, always: CC 21-28 on any channel, each saying where it is */
+static int midi_knob_receive(uint32_t ch, uint32_t cc, uint32_t value)
+{
+    uint32_t w = midi_knob_w;
+    if (cc < 21u || cc > 28u) return 0;
+    if (w - midi_knob_r >= MIDI_KNOB_Q) { midi_knob_overflow = 1; return 1; }
+    midi_knob_q[w % MIDI_KNOB_Q] = value | (cc - 21u) << 7 | (ch | midi_event_source << 4) << 10;
+    RING_PUBLISH();
+    midi_knob_w = w + 1u;
+    return 1;
+}
+#else
 static int midi_knob_receive(uint32_t ch, uint32_t cc, uint32_t value)
 {
     static const uint8_t map[2][8] = {{16,17,18,19,80,81,82,83}, {74,71,76,77,93,18,19,16}};
@@ -39,6 +52,7 @@ static int midi_knob_receive(uint32_t ch, uint32_t cc, uint32_t value)
     midi_knob_w = w + 1u;
     return 1;
 }
+#endif
 
 /* MIDI master volume attenuates the physical pot, including USB playback.
  * Kept out of the sample loops; unity is exactly the existing master path. */

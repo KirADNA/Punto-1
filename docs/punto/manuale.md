@@ -1,6 +1,6 @@
 # PUNTO-1
 
-Manuale del firmware, versione 0.5.1
+Manuale del firmware, versione 0.5.2
 {.sotto}
 
 ![](img/avvio.png){.copertina}
@@ -234,7 +234,30 @@ Un brano ha fino a otto blocchi, da A a H. Ogni blocco ha i suoi tre giri con lu
 
 Un blocco non si può eliminare: si può svuotare (REC tenuto 5 secondi) o disattivare con KNOB 4. Un blocco vuoto non si può lanciare mentre la musica va.
 
-## Salvare
+## Una tastiera MIDI {.pagina}
+
+Collega l'uscita MIDI della tastiera all'ingresso MIDI dell'FM-1.
+
+- **Tasti**: suonano la traccia scelta con **SELECT**, nella scala del giro, e si registrano. Va bene qualunque canale, tranne il 10.
+- **Pad**: sul canale 10 suonano sempre Klek. Lui si ferma mentre suoni e rientra da solo alla battuta successiva. I pad non si registrano.
+- **Manopole**: otto, dal CC 21 al CC 28, su qualunque canale.
+
+| CC | Manopola dell'FM-1 |
+|---|---|
+| 21 | MASTER |
+| 22 | SELECT |
+| 23 | PRESETS |
+| 24 | ALGORITHM |
+| 25, 26, 27, 28 | KNOB 1, 2, 3, 4 |
+
+KNOB 1–4 seguono la pagina aperta, come quelle vere. Il primo tocco non cambia niente: da lì il valore si muove con la manopola e arriva agli estremi insieme a lei. Il MASTER del synth resta il volume massimo: da qui si può solo abbassare.
+
+### Launchkey Mini MK4
+
+1. In Novation Components importa **PUNTO-1-Launchkey-Mini-MK4.syx** come Custom Mode per le manopole e mandalo alla tastiera.
+2. Sulla tastiera scegli quel Custom Mode per le manopole e la modalità **Drum** per i pad.
+
+## Salvare {.pagina}
 
 Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e impostazioni. Al prossimo avvio ritrovi tutto. La memoria di salvataggio è una sola: ogni volta sostituisce quella di prima.
 
@@ -242,7 +265,7 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 
 1. **Fai un backup** del tuo FM-1 prima di installare.
 2. Carica la batteria e collega il synth con un cavo USB per dati.
-3. Installa il file **PUNTO-1-v0.5.1.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
+3. Installa il file **PUNTO-1-v0.5.2.fwsc** con il tuo programma di aggiornamento, per esempio FM-SWITCH. Il programma può chiamarlo FM-1_900, come Melodee.
 4. Non staccare il cavo e non spegnere finché non ha finito.
 
 > **Se qualcosa va storto:** spegni, tieni premuto **OCT−** da solo e riaccendi. Il synth entra in modalità aggiornamento e puoi installare di nuovo un firmware.
@@ -250,6 +273,12 @@ Ferma la musica e tieni **SAVE** per un secondo: si salvano blocchi, suoni e imp
 PUNTO-1 è distribuito senza garanzia: lo installi sotto la tua responsabilità.
 
 ## Changelog
+
+### 0.5.2
+
+- Una tastiera MIDI suona la traccia scelta con SELECT, i suoi pad suonano Klek.
+- Le otto manopole di un controller MIDI comandano quelle dell'FM-1.
+- Un layout pronto per Novation Launchkey Mini MK4.
 
 ### 0.5.1
 

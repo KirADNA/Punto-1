@@ -1294,6 +1294,10 @@ static void seq_tick(track_t *t, uint32_t n)
 
 /* A range is a strict input filter, including the DRUM override. SEL keeps its stored value 1.
  * Return 0 for channels outside the range or tracks not in use; releases keep their original owner. */
+#if MELODEE_PUNTO
+/* PUNTO-1: channel 10, a controller's pads, is Klek's; every other one plays the selected track, as the keys do */
+static track_t *midi_track(uint32_t ch) { return ch == 9u ? &trk[KLEK] : TSEL; }
+#else
 static track_t *midi_track(uint32_t ch)
 {
     uint32_t k, route = (uint32_t)song.g[G_ROUTE];
@@ -1309,6 +1313,7 @@ static track_t *midi_track(uint32_t ch)
         return TSEL;
     return ch - first < trk_n() ? &trk[ch - first] : 0;
 }
+#endif
 
 /* QNT is shared. MPC note routing overrides ROUT and DRUM on every input channel; controllers
  * retain their channel routing and held-note targets. Note-offs use the original saved owner. */

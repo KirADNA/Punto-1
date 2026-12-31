@@ -217,8 +217,10 @@ static void ui_power_on(void)
     settings_hold = HOLD_DEF;
     settings_midi_knobs = MK_OFF; settings_midi_knob_mode = MK_ABSOLUTE;
     midi_knob_r = midi_knob_w = midi_knob_overflow = 0;
+#if !MELODEE_PUNTO
     memset(midi_knob_seen, 0, sizeof midi_knob_seen);
     midi_knob_ui_config = ~0u;
+#endif
     midi_panel_mask = 0; midi_edit_value = -1;
     memset(midi_panel_delta, 0, sizeof midi_panel_delta);
     for (i = 0; i < NE; i++) midi_panel_absolute[i] = -1;

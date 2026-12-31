@@ -137,7 +137,7 @@ static void gesture(void)
         midi((on ? 0x90u : 0x80u) | (ch == 4u ? 9u : ch), 30u + rnd(60), on ? 1u + rnd(127) : 0u);
         snprintf(what, sizeof what, "MIDI note");
     } else {
-        static const uint8_t CC[] = {1, 7, 64, 71, 74, 120, 121, 123};
+        static const uint8_t CC[] = {1, 7, 64, 71, 74, 120, 121, 123, 16, 17, 18, 19, 80, 81, 82, 83, 21, 22, 23, 24, 25, 26, 27, 28};
         k = rnd(3);
         if (master && rnd(2)) {
             uint32_t m = rnd(5);
@@ -145,7 +145,7 @@ static void gesture(void)
             midi(m == 0u ? 0xFC : m >= 2u ? 0xFB : 0xFA, 0, 0);
             master = m ? 2 : 1;
             snprintf(what, sizeof what, "the master's %s", m == 0u ? "stop" : m >= 2u ? "continue" : "start");
-        } else if (k == 0) midi(0xB0u | rnd(4), CC[rnd(NELEM(CC))], rnd(128)); else if (k == 1) midi(0xE0u | rnd(4), rnd(128), rnd(128)); else fm1_in.buttons = fm1_in.notes = 0;
+        } else if (k == 0) for (uint32_t many = rnd(3) ? 1u : 1u + rnd(90), ch = rnd(16), cc = CC[rnd(NELEM(CC))]; many; many--) midi(0xB0u | ch, cc, rnd(128)); else if (k == 1) midi(0xE0u | rnd(4), rnd(128), rnd(128)); else fm1_in.buttons = fm1_in.notes = 0;
         if (strncmp(what, "the master", 10)) snprintf(what, sizeof what, k == 0 ? "a MIDI controller" : k == 1 ? "a bend" : "all let go");
     }
 }
